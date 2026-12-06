@@ -266,7 +266,10 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
   ctx.fillText("ADDED BY  •  " + addedBy, WIDTH / 2, 592, 950);
   ctx.fillStyle = palette.a;
   ctx.font = "bold 25px sans-serif";
-  ctx.fillText("NEW MEMBER  •  " + newcomer + "   |   MEMBER #" + memberNo, WIDTH / 2, 635, 950);
+  const footerText = String(memberNo).endsWith(" JOINED")
+    ? "TOTAL JOINED  •  " + memberNo
+    : "NEW MEMBER  •  " + newcomer + "   |   MEMBER #" + memberNo;
+  ctx.fillText(footerText, WIDTH / 2, 635, 950);
 }
 
 async function createWelcomeGif(data) {
