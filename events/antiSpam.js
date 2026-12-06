@@ -7,6 +7,8 @@ module.exports = (bot) => {
 
     const userId = msg.from.id;
     const chatId = msg.chat.id;
+    // Never delete slash commands: Telegram group commands must remain visible and usable.
+    if (typeof msg.text === 'string' && /^\\/[a-z0-9_]+(?:@[a-z0-9_]+)?(?:\\s|$)/i.test(msg.text.trim())) return;
     const currentTime = Date.now();
 
     if (!userCooldown.has(chatId)) {
