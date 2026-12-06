@@ -73,7 +73,7 @@ async function sendPrefixInfo(bot, msg) {
 » ✅ 𝐒𝐓𝐀𝐓𝐔𝐒 › 𝐀𝐂𝐓𝐈𝐕𝐄
 ───────────────
 ╭─ 🔗 𝐆𝐈𝐓𝐇𝐔𝐁 ─╮
-╰➤ [ https://github.com/siyamxpro/siyamxpro.git ]
+╰➤ [ https://github.com/MR-siyam707/Telegram-bot_-V7- ]
 ───────────────
 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
 
@@ -91,7 +91,7 @@ async function sendPrefixInfo(bot, msg) {
 ✅ 𝐒𝐓𝐀𝐓𝐔𝐒 : 𝐀𝐂𝐓𝐈𝐕𝐄
 ───────────────
 ╭─ 🔗 𝐆𝐈𝐓𝐇𝐔𝐁 ─╮
-╰➤ [ https://github.com/siyamxpro/siyamxpro.git ]
+╰➤ [ https://github.com/MR-siyam707/Telegram-bot_-V7- ]
 ───────────────
 ⚛️ 𝐍𝐈𝐉𝐇𝐔𝐌 𝐂𝐇𝗔𝗧𝗕𝗢𝗧`;
 
@@ -111,10 +111,16 @@ async function sendPrefixInfo(bot, msg) {
     fs.writeFileSync(mediaPath, response.data);
     return await bot.sendAnimation(chatId, mediaPath, {
       caption: text,
-      reply_to_message_id: msg.message_id
+      reply_to_message_id: msg.message_id,
+      link_preview_options: { is_disabled: true },
+      disable_web_page_preview: true
     });
   } catch (_) {
-    return bot.sendMessage(chatId, text, { reply_to_message_id: msg.message_id });
+    return bot.sendMessage(chatId, text, {
+      reply_to_message_id: msg.message_id,
+      link_preview_options: { is_disabled: true },
+      disable_web_page_preview: true
+    });
   } finally {
     if (fs.existsSync(mediaPath)) {
       try { fs.unlinkSync(mediaPath); } catch (_) {}
