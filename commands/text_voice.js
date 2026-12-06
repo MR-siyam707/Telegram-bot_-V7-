@@ -10,7 +10,6 @@ global.SiyamVoiceStatus = true;
 const voiceMap = {
   "bot": "https://files.catbox.moe/gzq54t.mp3",
   "টুকি": "https://files.catbox.moe/e8ebel.mp3",
-  "✡️": "https://files.catbox.moe/5rdtc6.mp3",
   "কপি বট": "https://files.catbox.moe/4vmyke.mp4",
   "bishwas": "https://files.catbox.moe/5ymyo5.mp4",
   "বিশ্বাস": "https://files.catbox.moe/5ymyo5.mp4",
@@ -25,7 +24,7 @@ const adminIDs = [
 module.exports = {
   config: {
     name: "text_voice",
-    version: "4.4.1",
+    version: "4.4.2",
     author: "SIYAM_HASAN",
     role: 0,
     shortDescription: "Always-on text voice system",
@@ -61,6 +60,9 @@ module.exports = {
         reply_to_message_id: msg.message_id
       });
     }
+
+    // Ignore slash commands; voice triggers are plain text only.
+    if (input.startsWith("/")) return;
 
     const audioUrl = voiceMap[input];
     if (!audioUrl) return;
