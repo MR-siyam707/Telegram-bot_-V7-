@@ -42,7 +42,7 @@ module.exports = {
     const body = String(msg.text || msg.caption || "").trim();
     if (!body) return;
 
-    const input = body.toLowerCase().replace(/\\s+/g, " ").trim();
+    const input = body.toLowerCase().replace(/\s+/g, " ").trim();
     const senderID = String(msg.from.id);
     const isAdmin = adminIDs.includes(senderID);
 
@@ -56,7 +56,7 @@ module.exports = {
         "🤖 𝗕𝗢𝗧: 𝗡𝗜𝗝𝗛𝗨𝗠 𝗕𝗢𝗧",
         "👑 𝗢𝗪𝗡𝗘𝗥: 𝗦𝗜𝗬𝗔𝗠 𝗛𝗔𝗦𝗔𝗡",
         `📊 𝗧𝗢𝗧𝗔𝗟 𝗩𝗢𝗜𝗖𝗘𝗦: ${triggers.length}`
-      ].join("\\n");
+      ].join("\n");
       return bot.sendMessage(msg.chat.id, help, {
         reply_to_message_id: msg.message_id
       });
@@ -82,7 +82,7 @@ module.exports = {
       if (!media.length) throw new Error("Empty voice response");
 
       const options = { reply_to_message_id: msg.message_id };
-      if (/\\.mp4(?:$|\\?)/i.test(audioUrl)) {
+      if (audioUrl.toLowerCase().endsWith(".mp4")) {
         await bot.sendVideo(msg.chat.id, media, options, {
           filename: "text-voice.mp4",
           contentType: "video/mp4"
