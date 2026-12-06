@@ -8,7 +8,35 @@ try { GIFEncoder = require("gifencoder"); } catch (error) {
 }
 
 const CACHE_DIR = path.join(__dirname, "..", "cache");
+const CYCLE_FILE = path.join(__dirname, "..", "data", "welcome-cycle.json");
 const WIDTH = 1280;
+
+function nextWelcomeCycle(chatId) {
+  let state = {};
+  try {
+    fs.ensureDirSync(path.dirname(CYCLE_FILE));
+    state = JSON.parse(fs.readFileSync(CYCLE_FILE, "utf8"));
+    if (!state || typeof state !== "object" || Array.isArray(state)) state = {};
+  } catch (_) {
+    state = {};
+  }
+  const key = String(chatId);
+  const index = Number.isInteger(state[key]) && state[key] >= 0 ? state[key] : 0;
+  state[key] = index + 1;
+  try {
+    const temp = CYCLE_FILE + ".tmp";
+    fs.writeFileSync(temp, JSON.stringify(state, null, 2));
+    fs.renameSync(temp, CYCLE_FILE);
+  } catch (error) {
+    console.error("[WELCOME CYCLE SAVE ERROR]:", error.message);
+  }
+  return {
+    index,
+    mediaType: index % 2 === 0 ? "gif" : "image",
+    paletteIndex: index % palettes.length,
+    designIndex: index % 4
+  };
+}
 const HEIGHT = 720;
 
 const palettes = [
@@ -170,7 +198,7 @@ function drawName(ctx, name, x, y, palette, maxWidth = 300) {
   ctx.shadowBlur = 0;
 }
 
-function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
+function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos, designIndex = 0) {
   const t = frame;
   const bg = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
   bg.addColorStop(0, palette.bg);
@@ -189,6 +217,47 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
     ctx.fillRect(x - 145, y - 145, 290, 290);
   }
 
+  // Four distinct decorative treatments rotate on every welcome.
+  ctx.save();
+  ctx.globalAlpha = 0.42;
+  ctx.strokeStyle = palette.a;
+  ctx.fillStyle = palette.c;
+  ctx.lineWidth = 4;
+  if (designIndex % 4 === 0) {
+    for (let i = 0; i < 9; i++) {
+      const offset = (i * 170 + t * 7) % (WIDTH + 220);
+      ctx.beginPath();
+      ctx.moveTo(offset - 110, 55);
+      ctx.lineTo(offset + 80, HEIGHT - 55);
+      ctx.stroke();
+    }
+  } else if (designIndex % 4 === 1) {
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc(WIDTH / 2, HEIGHT / 2, 120 + i * 75 + Math.sin(t / 5 + i) * 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (designIndex % 4 === 2) {
+    for (let i = 0; i < 14; i++) {
+      const x = (i * 103 + 45) % WIDTH;
+      const y = (i * 71 + 55) % HEIGHT;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeRect(-18, -18, 36, 36);
+      ctx.restore();
+    }
+  } else {
+    for (let x = 75; x < WIDTH; x += 95) {
+      for (let y = 75; y < HEIGHT; y += 95) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3 + Math.abs(Math.sin(t / 5 + x)) * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
   ctx.save();
   ctx.shadowColor = palette.a;
   ctx.shadowBlur = 32;
@@ -203,15 +272,30 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
   ctx.shadowBlur = 0;
   ctx.strokeStyle = "rgba(255,255,255,.8)";
   ctx.lineWidth = 3;
-  roundedRect(ctx, 40, 40, WIDTH - 80, HEIGHT - 80, 30);
-  ctx.stroke();
+  if (designIndex % 2 === 0) {
+    roundedRect(ctx, 40, 40, WIDTH - 80, HEIGHT - 80, 30);
+    ctx.stroke();
+  } else {
+    ctx.setLineDash([26, 14]);
+    roundedRect(ctx, 42, 42, WIDTH - 84, HEIGHT - 84, 52);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
 
   const avatarY = 190;
   const avatarRadius = 82;
-  drawAvatar(ctx, photos.addedBy, 245, avatarY, avatarRadius, palette, t, 0.2, addedBy);
-  drawAvatar(ctx, photos.group, 640, avatarY, avatarRadius, palette, t, 1.8, "G");
-  drawAvatar(ctx, photos.newcomer, 1035, avatarY, avatarRadius, palette, t, 3.4, newcomer);
+  const layouts = [
+    [245, 640, 1035],
+    [300, 640, 980],
+    [245, 640, 1035],
+    [330, 640, 950]
+  ];
+  const positions = layouts[designIndex % layouts.length];
+  const [addedX, groupX, newcomerX] = positions;
+  drawAvatar(ctx, photos.addedBy, addedX, avatarY, avatarRadius, palette, t, 0.2, addedBy);
+  drawAvatar(ctx, photos.group, groupX, avatarY, avatarRadius, palette, t, 1.8, "G");
+  drawAvatar(ctx, photos.newcomer, newcomerX, avatarY, avatarRadius, palette, t, 3.4, newcomer);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -219,22 +303,23 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
   ctx.shadowColor = palette.b;
   ctx.shadowBlur = 18;
   ctx.font = "bold 35px sans-serif";
-  ctx.fillText("＋", 442, avatarY);
-  ctx.fillText("＋", 838, avatarY);
+  ctx.fillText("＋", (addedX + groupX) / 2, avatarY);
+  ctx.fillText("＋", (groupX + newcomerX) / 2, avatarY);
   ctx.shadowBlur = 0;
 
   // Names are placed in a dedicated area below the photo rings.
-  drawName(ctx, addedBy, 245, 355, palette, 330);
+  drawName(ctx, addedBy, addedX, 355, palette, 330);
   ctx.font = "bold 30px sans-serif";
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.shadowColor = palette.b;
   ctx.shadowBlur = 12;
-  ctx.fillText("GROUP", 640, 355);
+  ctx.fillText("GROUP", groupX, 355);
   ctx.shadowBlur = 0;
-  drawName(ctx, newcomer, 1035, 355, palette, 330);
+  drawName(ctx, newcomer, newcomerX, 355, palette, 330);
 
-  const titleSize = fitText(ctx, "WELCOME", 850, 112, 72);
+  const titleText = ["WELCOME", "WELCOME!", "HELLO!", "NEW MEMBER!"][designIndex % 4];
+  const titleSize = fitText(ctx, titleText, 850, 112, 72);
   ctx.font = "900 " + titleSize + "px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -242,13 +327,13 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
   ctx.shadowBlur = 30;
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffffff";
-  ctx.strokeText("WELCOME", WIDTH / 2, 475);
+  ctx.strokeText(titleText, WIDTH / 2, 475);
   const titleGradient = ctx.createLinearGradient(230, 415, 1050, 525);
   titleGradient.addColorStop(0, "#ffffff");
   titleGradient.addColorStop(0.45, palette.a);
   titleGradient.addColorStop(1, palette.c);
   ctx.fillStyle = titleGradient;
-  ctx.fillText("WELCOME", WIDTH / 2, 475);
+  ctx.fillText(titleText, WIDTH / 2, 475);
   ctx.shadowBlur = 0;
 
   // The card intentionally does not print the group name.
@@ -294,7 +379,7 @@ async function createWelcomeGif(data) {
 
   try {
     for (let frame = 0; frame < 36; frame++) {
-      drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
+      drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos, data.designIndex);
       encoder.addFrame(ctx);
     }
     encoder.finish();
@@ -314,7 +399,7 @@ async function createWelcomeImage(data) {
   const filePath = path.join(CACHE_DIR, "welcome_" + data.chatId + "_" + Date.now() + ".png");
   const canvas = Canvas.createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext("2d");
-  drawFrame(ctx, 0, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
+  drawFrame(ctx, 0, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos, data.designIndex);
   await fs.writeFile(filePath, canvas.toBuffer("image/png"));
   return filePath;
 }
@@ -335,7 +420,8 @@ async function sendWelcome(bot, msg, members) {
   const addedBy = displayName(actor);
   const names = members.map(displayName);
   const groupName = msg.chat.title || "Our Group";
-  const palette = palettes[Math.floor(Math.random() * palettes.length)];
+  const cycle = nextWelcomeCycle(chatId);
+  const palette = palettes[cycle.paletteIndex];
   const isBatch = members.length > 1;
   const newcomerLabel = isBatch ? members.length + " MEMBERS" : names[0];
   const fileData = {
@@ -344,6 +430,8 @@ async function sendWelcome(bot, msg, members) {
     newcomer: newcomerLabel,
     memberNo: isBatch ? String(members.length) + " JOINED" : (memberCount || "—"),
     palette,
+    designIndex: cycle.designIndex,
+    mediaType: cycle.mediaType,
     photos: { addedBy: addedByPhoto, group: groupPhoto, newcomer: firstMemberPhoto }
   };
 
@@ -364,13 +452,7 @@ async function sendWelcome(bot, msg, members) {
 
   let filePath = null;
   try {
-    if (isBatch) {
-      filePath = await createWelcomeImage(fileData);
-      await bot.sendPhoto(chatId, filePath, {
-        caption,
-        reply_to_message_id: msg.message_id
-      });
-    } else {
+    if (fileData.mediaType === "gif") {
       try {
         filePath = await createWelcomeGif(fileData);
         await bot.sendAnimation(chatId, filePath, {
@@ -386,6 +468,12 @@ async function sendWelcome(bot, msg, members) {
           reply_to_message_id: msg.message_id
         });
       }
+    } else {
+      filePath = await createWelcomeImage(fileData);
+      await bot.sendPhoto(chatId, filePath, {
+        caption,
+        reply_to_message_id: msg.message_id
+      });
     }
   } finally {
     try { if (filePath && fs.existsSync(filePath)) await fs.unlink(filePath); } catch (_) {}
