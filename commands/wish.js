@@ -1,5 +1,6 @@
 const fs = require("fs-extra");
 const path = require("path");
+require("../utils/canvasFonts");
 const { createCanvas, loadImage } = require("canvas");
 
 module.exports = {
@@ -141,13 +142,13 @@ module.exports = {
 
       ctx.textAlign = "center";
 
-      ctx.font = "bold 50px sans-serif";
+      ctx.font = "bold 50px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
       ctx.fillStyle = "#FFD700";
       ctx.shadowColor = "rgba(255, 215, 0, 0.9)";
       ctx.shadowBlur = 20;
       ctx.fillText("🎉 HAPPY BIRTHDAY 🎉", 600, 510);
 
-      ctx.font = "bold 65px sans-serif";
+      ctx.font = "bold 65px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
       const nameGrad = ctx.createLinearGradient(0, 530, 1200, 600);
       nameGrad.addColorStop(0, "#FFFFFF");
       nameGrad.addColorStop(0.3, "#FFF8DC");
@@ -158,7 +159,7 @@ module.exports = {
       ctx.shadowBlur = 25;
       ctx.fillText(targetName.toUpperCase(), 600, 595);
 
-      ctx.font = "bold 28px sans-serif";
+      ctx.font = "bold 28px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
       ctx.fillStyle = "#E0E6ED";
       ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
       ctx.shadowBlur = 10;
@@ -171,7 +172,7 @@ module.exports = {
       ctx.strokeStyle = "rgba(255, 215, 0, 0.6)";
       ctx.stroke();
 
-      ctx.font = "bold 26px sans-serif";
+      ctx.font = "bold 26px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
       ctx.fillStyle = "#00FFFF";
       ctx.shadowColor = "rgba(0, 255, 255, 0.8)";
       ctx.shadowBlur = 12;
