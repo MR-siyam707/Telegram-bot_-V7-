@@ -54,26 +54,32 @@ function navigation(page, totalPages, mode) {
 function buildMenu(commands, page = 0) {
   const totalPages = Math.max(1, Math.ceil(commands.length / PAGE_SIZE));
   const current = Math.min(Math.max(0, page), totalPages - 1);
-  const start = current * PAGE_SIZE;
-  const visible = commands.slice(start, start + PAGE_SIZE);
+  const visible = commands.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
   const groups = {};
 
   for (const command of visible) {
     (groups[command.category] ||= []).push(command);
   }
 
-  let caption = `╭━━〔 📜 ${fancyFont("COMMAND HUB")} 〕━━╮\n`;
-  caption += `🤖 𝗘𝗦𝗕-𝗕𝗢𝗧  •  ${commands.length} COMMANDS\n╰━━━━━━━━━━━━━━━━━━╯\n`;
+  let caption = `╭━━━━━━━━━━━━━━━━━━━━╮
+       🤖 ESB-BOT
+       COMMAND MENU
+╰━━━━━━━━━━━━━━━━━━━━╯
+📚 TOTAL COMMANDS: ${commands.length}
+━━━━━━━━━━━━━━━━━━━━`;
 
   for (const [category, items] of Object.entries(groups)) {
-    caption += `\n${CATEGORY_EMOJIS[category] || "📁"} ${fancyFont(category.toUpperCase())}\n`;
-    caption += items.map(item => `  ├➤ /${fancyFont(item.name)}`).join("\n") + "\n";
+    caption += `\n\n${CATEGORY_EMOJIS[category] || "📁"} ${category.toUpperCase()}\n`;
+    caption += items.map(item => `  / ${item.name}`).join("\n");
   }
 
-  caption += `\n📄 PAGE ${current + 1}/${totalPages}  •  Tap HELP 2 for clickable commands\n👑 DEV: 𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡`;
+  caption += `\n\n━━━━━━━━━━━━━━━━━━━━
+📄 PAGE ${current + 1} / ${totalPages}
+Tap “COMMAND LIST” to see clickable commands.
+👑 DEV: SIYAM-HASAN`;
 
   const keyboard = [
-    [{ text: "✨ HELP 2 • COMMAND SELECT", callback_data: "help:picker:0" }],
+    [{ text: "📋 COMMAND LIST", callback_data: "help:picker:0" }],
     navigation(current, totalPages, "menu")
   ];
 
@@ -84,29 +90,29 @@ function buildPicker(commands, page = 0) {
   const totalPages = Math.max(1, Math.ceil(commands.length / PICKER_SIZE));
   const current = Math.min(Math.max(0, page), totalPages - 1);
   const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
-  const keyboard = [];
 
-  for (let i = 0; i < visible.length; i += 2) {
-    const row = [];
-    for (const command of visible.slice(i, i + 2)) {
-      // Telegram inserts the selected command into the chat input; the user sends it.
-      row.push({
-        text: `/${command.name}`,
-        switch_inline_query_current_chat: `/${command.name} `
-      });
-    }
-    keyboard.push(row);
-  }
+  // Native Telegram bot_command entities are highlighted and sent immediately when tapped.
+  const commandLines = visible.map((command, index) =>
+    `${String(current * PICKER_SIZE + index + 1).padStart(2, "0")}. /${command.name}`
+  );
 
-  keyboard.push([{ text: "📜 HELP 1 • MAIN MENU", callback_data: "help:menu:0" }]);
-  keyboard.push(navigation(current, totalPages, "picker"));
+  const caption = `╭━━━━━━━━━━━━━━━━━━━━╮
+       📋 COMMAND LIST
+╰━━━━━━━━━━━━━━━━━━━━╯
 
-  const caption = `╭━━〔 ✨ ${fancyFont("COMMAND SELECT")} 〕━━╮\n` +
-    `🔎 Tap a command name to put it in the chat box.\n` +
-    `📄 PAGE ${current + 1}/${totalPages}  •  TOTAL ${commands.length}\n` +
-    `━━━━━━━━━━━━━━━━━━\n👑 DEV: 𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡`;
+${commandLines.join("\n")}
 
-  return { caption, reply_markup: { inline_keyboard: keyboard }, page: current };
+━━━━━━━━━━━━━━━━━━━━
+📄 PAGE ${current + 1} / ${totalPages}
+Tap any blue command to send it.
+👑 DEV: SIYAM-HASAN`;
+
+  const keyboard = [
+    [{ text: "🏠 MAIN MENU", callback_data: "help:menu:0" }],
+    navigation(current, totalPages, "picker")
+  ];
+
+  return { caption: caption.slice(0, 1024), reply_markup: { inline_keyboard: keyboard }, page: current };
 }
 
 function buildCommandInfo(command) {
@@ -209,11 +215,16 @@ module.exports = {
     else return bot.answerCallbackQuery(query.id);
 
     try {
-      await bot.editMessageCaption(page.caption, {
+      const editOptions = {
         chat_id: query.message.chat.id,
         message_id: query.message.message_id,
         reply_markup: page.reply_markup
-      });
+      };
+      if (query.message.animation || query.message.photo || query.message.document) {
+        await bot.editMessageCaption(page.caption, editOptions);
+      } else {
+        await bot.editMessageText(page.caption, editOptions);
+      }
       return bot.answerCallbackQuery(query.id);
     } catch (error) {
       return bot.answerCallbackQuery(query.id, {
