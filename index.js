@@ -22,7 +22,23 @@ const bot = new TelegramBot(token, {
     polling: {
         interval: 300,
         autoStart: true,
-        params: { timeout: 10 }
+        params: { timeout: 10, allowed_updates: ['message', 'callback_query', 'chat_join_request'] }
+    }
+});
+
+// Capture Telegram group/channel join requests for the pending command.
+bot.on('chat_join_request', (request) => {
+    try {
+        if (!global.telegramPendingJoinRequests) global.telegramPendingJoinRequests = new Map();
+        const chatId = String(request.chat.id);
+        const requests = global.telegramPendingJoinRequests.get(chatId) || [];
+        const userId = String(request.from.id);
+        if (!requests.some(item => String(item.from.id) === userId)) {
+            requests.push(request);
+            global.telegramPendingJoinRequests.set(chatId, requests);
+        }
+    } catch (error) {
+        console.error('[Join Request Capture Error]:', error.message);
     }
 });
 
