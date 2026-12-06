@@ -105,7 +105,9 @@ module.exports = {
             }
 
             if (dipto.includes('amar name ki') || dipto.includes('amr nam ki') || dipto.includes('whats my name')) {
-                const data = (await axios.get(`${link}?text=amar name ki&senderID=${uid}&key=intro`)).data.reply;
+                const introRes = await axios.get(`${link}?text=amar%20name%20ki&senderID=${uid}&threadID=${encodeURIComponent(chatId)}&key=intro`, { timeout: 15000 });
+                const data = introRes.data && introRes.data.reply;
+                if (typeof data !== 'string' || !data.trim()) return;
                 const sent = await bot.sendMessage(chatId, toBold(data), { reply_to_message_id: messageId });
                 if (global.activeReplies) {
                     global.activeReplies.set(sent.message_id, { commandName: "baby", author: uid });
@@ -113,8 +115,11 @@ module.exports = {
                 return;
             }
 
-            const apiRes = await axios.get(`${link}?text=${encodeURIComponent(dipto)}&senderID=${uid}&font=1`);
-            const d = apiRes.data.reply;
+            const apiRes = await axios.get(`${link}?text=${encodeURIComponent(dipto)}&senderID=${uid}&threadID=${encodeURIComponent(chatId)}&font=1`, { timeout: 15000 });
+            const d = apiRes.data && apiRes.data.reply;
+            if (typeof d !== 'string' || !d.trim()) {
+                return bot.sendMessage(chatId, toBold('এখন উত্তর দিতে পারছি না, একটু পরে আবার বলো।'), { reply_to_message_id: messageId });
+            }
             const sentMsg = await bot.sendMessage(chatId, toBold(d), { reply_to_message_id: messageId });
             
             if (global.activeReplies) {
@@ -137,7 +142,7 @@ module.exports = {
             const chatId = msg.chat.id;
             const text = msg.text.trim();
             
-            const apiRes = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(text)}&senderID=${uid}&font=1`);
+            const apiRes = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(text)}&senderID=${uid}&threadID=${encodeURIComponent(chatId)}&font=1`, { timeout: 15000 });
             const a = apiRes.data.reply;
             
             const sentMsg = await bot.sendMessage(chatId, toBold(a), { reply_to_message_id: msg.message_id });
