@@ -45,7 +45,23 @@ function forget(chatId) {
 }
 
 function list() {
-    return Object.values(readRegistry()).filter(item => item && item.id !== undefined);
+    const data = readRegistry();
+    // Older deployments already tracked recently observed group IDs here.
+    try {
+        const legacyFile = path.join(dataDir, 'sall-messages.json');
+        const legacy = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
+        if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+            for (const id of Object.keys(legacy)) {
+                if (!data[id]) data[id] = {
+                    id,
+                    title: 'Previously observed group',
+                    type: 'supergroup',
+                    firstSeen: null
+                };
+            }
+        }
+    } catch (_) {}
+    return Object.values(data).filter(item => item && item.id !== undefined);
 }
 
 module.exports = { remember, forget, list };
