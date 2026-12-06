@@ -7,7 +7,7 @@ module.exports = {
     language: "en",
 
     "⚝─⭒ 𝚃𝙴𝙻𝙴𝙶𝚁𝙰𝙼 𝙱𝙾𝚃 ⭒─⚝": "",
-    botToken: process.env.BOT_TOKEN || "",
+    botToken: process.env.BOT_TOKEN || "9289893689:AAGMGwKD9Q8P9Gcl6yBD4kPQXJvCMiHerqQ",
     botName: "𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧",
     botUsername: "siyam_nu_bot",
     ownerName: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍",
