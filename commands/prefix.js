@@ -97,28 +97,42 @@ async function sendPrefixInfo(bot, msg) {
 
   const designs = [design1, design2];
   const text = designs[Math.floor(Math.random() * designs.length)];
-  const mediaUrl = mediaList[Math.floor(Math.random() * mediaList.length)];
   const mediaPath = path.join(__dirname, "..", "cache", `prefix_${chatId}_${Date.now()}.gif`);
 
   try {
     fs.ensureDirSync(path.dirname(mediaPath));
-    const response = await axios.get(mediaUrl, {
-      responseType: "arraybuffer",
-      timeout: 12000,
-      maxRedirects: 5,
-      headers: { "User-Agent": "Mozilla/5.0" }
-    });
-    fs.writeFileSync(mediaPath, response.data);
-    return await bot.sendAnimation(chatId, mediaPath, {
-      caption: text,
-      reply_to_message_id: msg.message_id,
-      link_preview_options: { is_disabled: true },
-      disable_web_page_preview: true
-    });
-  } catch (_) {
+    let lastMediaError = null;
+
+    // Try both original GIFs in sequence. If one host/link fails, the other is still attempted.
+    for (const mediaUrl of mediaList) {
+      try {
+        if (fs.existsSync(mediaPath)) fs.unlinkSync(mediaPath);
+        const response = await axios.get(mediaUrl, {
+          responseType: "arraybuffer",
+          timeout: 20000,
+          maxRedirects: 5,
+          headers: { "User-Agent": "Mozilla/5.0", "Accept": "image/gif,*/*" }
+        });
+        const gifBuffer = Buffer.from(response.data);
+        const signature = gifBuffer.subarray(0, 6).toString("ascii");
+        if (signature !== "GIF87a" && signature !== "GIF89a") {
+          throw new Error("The media host did not return a GIF file.");
+        }
+        await fs.writeFile(mediaPath, gifBuffer);
+        return await bot.sendAnimation(chatId, mediaPath, {
+          caption: text,
+          reply_to_message_id: msg.message_id,
+          disable_web_page_preview: true
+        });
+      } catch (error) {
+        lastMediaError = error;
+        try { if (fs.existsSync(mediaPath)) fs.unlinkSync(mediaPath); } catch (_) {}
+      }
+    }
+
+    console.error("[PREFIX GIF ERROR]:", lastMediaError && lastMediaError.message);
     return bot.sendMessage(chatId, text, {
       reply_to_message_id: msg.message_id,
-      link_preview_options: { is_disabled: true },
       disable_web_page_preview: true
     });
   } finally {
