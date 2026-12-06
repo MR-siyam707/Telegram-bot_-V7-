@@ -132,7 +132,7 @@ module.exports = {
     }
 
     let count = 1;
-    if (commandArgs[0] && /^\d+$/.test(commandArgs[0])) {
+    if (commandArgs[0] && /^\d+$/.test(commandArgs[0]) && Number(commandArgs[0]) <= 100) {
       count = Math.max(1, Math.min(MAX_COUNT, Number(commandArgs.shift())));
     }
 
