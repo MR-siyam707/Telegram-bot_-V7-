@@ -88,14 +88,20 @@ global.sallTracker = {
 const sallSendMethods = [
     'sendMessage', 'sendPhoto', 'sendVideo', 'sendAnimation', 'sendDocument',
     'sendAudio', 'sendVoice', 'sendSticker', 'sendVideoNote', 'sendLocation',
-    'sendVenue', 'sendContact', 'sendPoll', 'sendDice'
+    'sendVenue', 'sendContact', 'sendPoll', 'sendDice', 'forwardMessage', 'sendMediaGroup'
 ];
 for (const method of sallSendMethods) {
     if (typeof bot[method] !== 'function') continue;
     const originalMethod = bot[method].bind(bot);
     bot[method] = async (...args) => {
         const result = await originalMethod(...args);
-        if (result && result.chat && result.message_id) {
+        if (Array.isArray(result)) {
+            for (const sentMessage of result) {
+                if (sentMessage && sentMessage.chat && sentMessage.message_id) {
+                    trackSallMessage(sentMessage.chat, sentMessage.message_id, true);
+                }
+            }
+        } else if (result && result.chat && result.message_id) {
             trackSallMessage(result.chat, result.message_id, true);
         }
         return result;
