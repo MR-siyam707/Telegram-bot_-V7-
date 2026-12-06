@@ -22,7 +22,7 @@ const bot = new TelegramBot(token, {
     polling: {
         interval: 300,
         autoStart: true,
-        params: { timeout: 10, allowed_updates: ['message', 'callback_query', 'chat_join_request'] }
+        params: { timeout: 10, allowed_updates: ['message', 'callback_query', 'chat_join_request', 'my_chat_member', 'chat_member'] }
     }
 });
 
