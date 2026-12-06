@@ -159,7 +159,7 @@ module.exports = {
             if (msg.text.startsWith("/")) return;
 
             const body = msg.text.trim();
-            const trigger = /(^|\\s)(baby|bby|hi|jan|janu|বট)(?=$|\\s|[!?.,])/i;
+            const trigger = /(^|[^\p{L}\p{N}_])(baby|bby|hi|jan|janu|বট)(?=$|[^\p{L}\p{N}_])/iu;
             const match = trigger.exec(body);
             if (!match) return;
 
@@ -181,8 +181,8 @@ module.exports = {
                 return;
             }
 
-            const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&font=1`);
-            if (!res.data || !res.data.reply) return;
+            const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&font=1`, { timeout: 15000 });
+            if (!res.data || typeof res.data.reply !== "string" || !res.data.reply.trim()) return;
             const sentMsg = await bot.sendMessage(chatId, toBold(res.data.reply), { reply_to_message_id: msg.message_id });
             if (global.activeReplies) {
                 global.activeReplies.set(sentMsg.message_id, {
