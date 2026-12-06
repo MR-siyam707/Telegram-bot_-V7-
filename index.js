@@ -32,6 +32,7 @@ bot.on('polling_error', (error) => {
 
 const commands = new Map();
 const aliases = new Map();
+const onChatHandlers = new Set();
 bot.commands = commands;
 bot.aliases = aliases;
 
@@ -52,6 +53,7 @@ function registerCommand(command) {
     if (cmdName && hasExecution) {
         const lowerName = cmdName.toLowerCase();
         commands.set(lowerName, command);
+        if (typeof command.onChat === 'function') onChatHandlers.add(command);
 
         const aliasList = command.aliases || (command.config && command.config.aliases);
         if (aliasList) {
@@ -66,6 +68,7 @@ function registerCommand(command) {
 function loadAllModules() {
     commands.clear();
     aliases.clear();
+    onChatHandlers.clear();
 
     const loadFromDirectory = (dirPath, label) => {
         if (!fs.existsSync(dirPath)) return;
@@ -135,14 +138,16 @@ bot.on('message', async (msg) => {
             }
         }
 
-        for (const command of commands.values()) {
-            if (typeof command.onChat === 'function') {
+        // Run only registered onChat handlers concurrently so one slow hook
+        // does not block every other handler for this incoming group message.
+        if (onChatHandlers.size) {
+            await Promise.all([...onChatHandlers].map(async (command) => {
                 try {
                     await command.onChat({ bot, msg });
                 } catch (err) {
-                    console.error("onChat Error:", err.message);
+                    console.error(`onChat Error [${command.name || 'unknown'}]:`, err.message);
                 }
-            }
+            }));
         }
 
         // The bare "prefix" trigger is handled by the prefix command's onChat hook.
