@@ -38,9 +38,9 @@ function makeHelpPage(commands, page) {
   text += '𝗧𝗢𝗧𝗔𝗟 𝗖𝗠𝗗: [ ' + totalCommands + ' ]\n';
   text += '𝗗𝗘𝗩: 𝗘𝗦𝗕-𝗧𝗘𝗔𝗠';
   const row = [];
-  if (currentPage > 0) row.push({ text: 'BACK', callback_data: 'help:page:' + (currentPage - 1) });
-  row.push({ text: 'HOME', callback_data: 'help:page:0' });
-  if (currentPage < totalPages - 1) row.push({ text: 'NEXT', callback_data: 'help:page:' + (currentPage + 1) });
+  if (currentPage > 0) row.push({ text: '⬅️ BACK', callback_data: 'help:page:' + (currentPage - 1) });
+  row.push({ text: '🏠 HOME', callback_data: 'help:page:0' });
+  if (currentPage < totalPages - 1) row.push({ text: '➡️ NEXT', callback_data: 'help:page:' + (currentPage + 1) });
   return { text, reply_markup: { inline_keyboard: [row] } };
 }
 
