@@ -158,7 +158,7 @@ async function generateUpCard(data) {
     }
   }
 
-  ctx.font = '900 68px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+  ctx.font = '900 68px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -166,19 +166,19 @@ async function generateUpCard(data) {
   ctx.shadowBlur = 30;
   ctx.fillText(data.timeStr, width / 2 + 60, 160);
 
-  ctx.font = '900 60px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+  ctx.font = '900 60px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ff007f";
   ctx.shadowColor = "#ff007f";
   ctx.shadowBlur = 30;
   ctx.fillText(data.dayName, width / 2, 250);
 
-  ctx.font = '900 42px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+  ctx.font = '900 42px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "#000000";
   ctx.shadowBlur = 10;
   ctx.fillText(`${data.date} ${data.monthName} ${data.year}`, width / 2, 320);
 
-  ctx.font = '900 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+  ctx.font = '900 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   const weekDays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const headerY = 390;
   const cellWidth = 95;
@@ -217,12 +217,12 @@ async function generateUpCard(data) {
         ctx.fill();
 
         ctx.fillStyle = "#000000";
-        ctx.font = '900 46px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+        ctx.font = '900 46px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
         ctx.shadowBlur = 0;
         ctx.fillText(dayCount, x, y);
       } else {
         ctx.fillStyle = "#ffffff";
-        ctx.font = '900 40px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+        ctx.font = '900 40px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
         ctx.shadowColor = "#000000";
         ctx.shadowBlur = 8;
         ctx.fillText(dayCount, x, y);
@@ -232,7 +232,7 @@ async function generateUpCard(data) {
     if (dayCount > daysInMonth) break;
   }
 
-  ctx.font = '900 55px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif';
+  ctx.font = '900 55px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#00ffff";
   ctx.shadowColor = "#00ffff";
   ctx.shadowBlur = 25;
