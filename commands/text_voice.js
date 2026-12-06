@@ -88,9 +88,9 @@ module.exports = {
           contentType: "video/mp4"
         });
       } else {
-        await bot.sendVoice(msg.chat.id, media, options, {
-          filename: "text-voice.ogg",
-          contentType: "audio/ogg"
+        await bot.sendAudio(msg.chat.id, media, options, {
+          filename: "text-voice.mp3",
+          contentType: "audio/mpeg"
         });
       }
     } catch (error) {
