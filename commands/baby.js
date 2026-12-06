@@ -155,44 +155,43 @@ module.exports = {
 
     onChat: async ({ bot, msg }) => {
         try {
-            if (!msg || !msg.text) return;
-            
-            
+            if (!msg || !msg.text || !msg.from) return;
             if (msg.text.startsWith("/")) return;
 
-            const body = msg.text.toLowerCase();
+            const body = msg.text.trim();
+            const trigger = /(^|\\s)(baby|bby|hi|jan|janu|বট)(?=$|\\s|[!?.,])/i;
+            const match = trigger.exec(body);
+            if (!match) return;
+
+            const arr = body.replace(trigger, " ").trim();
             const chatId = msg.chat.id;
             const uid = String(msg.from.id);
 
-        
-            if (body.startsWith("baby") || body.startsWith("bby") || body.startsWith("hi") || body.startsWith("jan") || body.startsWith("বট") || body.startsWith("janu")) {
-                const arr = body.replace(/^\S+\s*/, "").trim();
-                
-                if (!arr) {
-                    const randomReplies = ["🤌🤱🥺", "Yes, I am here", "What's up?", "মেয়ে হলে বস সিয়াম কে KISS দে 😒", "অবহেলা করিস না যখন নিজেকে বদলে ফেলবো", "চুমু খাওয়ার বয়স টা চকলেট খেয়ে উড়িয়ে দিল সিয়াম বস", "Bolo jaan ki korte pari"];
-                    const replyStr = randomReplies[Math.floor(Math.random() * randomReplies.length)];
-                    
-                    const sentMsg = await bot.sendMessage(chatId, toBold(replyStr), { reply_to_message_id: msg.message_id });
-                    if (global.activeReplies) {
-                        global.activeReplies.set(sentMsg.message_id, {
-                            commandName: "baby",
-                            author: uid
-                        });
-                    }
-                    return;
-                }
+            if (!arr) {
+                const randomReplies = ["🤌🤱🥺", "Yes, I am here", "What's up?", "মেয়ে হলে বস সিয়াম কে KISS দে 😒", "অবহেলা করিস না যখন নিজেকে বদলে ফেলবো", "চুমু খাওয়ার বয়স টা চকলেট খেয়ে উড়িয়ে দিল সিয়াম বস", "Bolo jaan ki korte pari"];
+                const replyStr = randomReplies[Math.floor(Math.random() * randomReplies.length)];
 
-                const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&font=1`);
-                const a = res.data.reply;
-                
-                const sentMsg = await bot.sendMessage(chatId, toBold(a), { reply_to_message_id: msg.message_id });
+                const sentMsg = await bot.sendMessage(chatId, toBold(replyStr), { reply_to_message_id: msg.message_id });
                 if (global.activeReplies) {
                     global.activeReplies.set(sentMsg.message_id, {
                         commandName: "baby",
                         author: uid
                     });
                 }
+                return;
             }
-        } catch (err) {}
+
+            const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&font=1`);
+            if (!res.data || !res.data.reply) return;
+            const sentMsg = await bot.sendMessage(chatId, toBold(res.data.reply), { reply_to_message_id: msg.message_id });
+            if (global.activeReplies) {
+                global.activeReplies.set(sentMsg.message_id, {
+                    commandName: "baby",
+                    author: uid
+                });
+            }
+        } catch (err) {
+            console.error("BABY auto-reply error:", err.message);
+        }
     }
 };
