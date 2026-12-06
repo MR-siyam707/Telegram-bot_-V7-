@@ -76,8 +76,6 @@ module.exports = {
       "━━━━━━━━━━━━━━━━"
     ].join("\n");
 
-    return bot.sendMessage(chat.id, summary, {
-      reply_to_message_id: msg.message_id
-    });
+    return bot.sendMessage(chat.id, summary);
   }
 };
