@@ -145,6 +145,11 @@ bot.on('polling_error', (error) => {
 const commands = new Map();
 const aliases = new Map();
 const onChatHandlers = new Set();
+const dashboardStats = {
+    commandsLoaded: 0, commandsFailed: 0, eventsLoaded: 0, eventsFailed: 0,
+    privateLoaded: 0, privateFailed: 0, commandRuns: 0, commandRunsFailed: 0,
+    messagesSeen: 0, groupMessagesSeen: 0, failedFiles: [], commandNames: []
+};
 bot.commands = commands;
 bot.aliases = aliases;
 
@@ -181,6 +186,14 @@ function loadAllModules() {
     commands.clear();
     aliases.clear();
     onChatHandlers.clear();
+    dashboardStats.commandsLoaded = 0;
+    dashboardStats.commandsFailed = 0;
+    dashboardStats.eventsLoaded = 0;
+    dashboardStats.eventsFailed = 0;
+    dashboardStats.privateLoaded = 0;
+    dashboardStats.privateFailed = 0;
+    dashboardStats.failedFiles = [];
+    dashboardStats.commandNames = [];
 
     const loadFromDirectory = (dirPath, label) => {
         if (!fs.existsSync(dirPath)) return;
@@ -193,10 +206,25 @@ function loadAllModules() {
                     const moduleExport = require(filePath);
                     if (label === 'events') {
                         if (typeof moduleExport === 'function') moduleExport(bot);
+                        dashboardStats.eventsLoaded++;
                     } else {
+                        const before = commands.size;
                         registerCommand(moduleExport);
+                        if (commands.size > before) {
+                            dashboardStats.commandsLoaded++;
+                            if (label === 'private') dashboardStats.privateLoaded++;
+                            dashboardStats.commandNames.push(commands.get((moduleExport.name || (moduleExport.config && moduleExport.config.name)).toLowerCase()).name || (moduleExport.name || moduleExport.config.name));
+                        } else if (label === 'private') {
+                            dashboardStats.privateFailed++;
+                        } else {
+                            dashboardStats.commandsFailed++;
+                        }
                     }
                 } catch (error) {
+                    if (label === 'events') dashboardStats.eventsFailed++;
+                    else if (label === 'private') dashboardStats.privateFailed++;
+                    else dashboardStats.commandsFailed++;
+                    dashboardStats.failedFiles.push(file + ': ' + error.message);
                     console.error(`Error loading ${file}:`, error.message);
                 }
             }
@@ -209,7 +237,7 @@ function loadAllModules() {
 }
 
 loadAllModules();
-showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size });
+showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size, loadStats: dashboardStats });
 
 function getUserRole(userId) {
     const idStr = String(userId);
@@ -260,6 +288,8 @@ function getWhitelistSettings() {
 bot.on('message', async (msg) => {
     try {
         if (!msg || !msg.chat) return;
+        dashboardStats.messagesSeen++;
+        if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') dashboardStats.groupMessagesSeen++;
         const text = msg.text ? msg.text.trim() : (msg.caption ? msg.caption.trim() : '');
         const chatId = msg.chat.id;
         const userId = msg.from ? String(msg.from.id) : "0";
@@ -390,6 +420,7 @@ bot.on('message', async (msg) => {
         }
 
         const command = commands.get(actualCommandName);
+        dashboardStats.commandRuns++;
         const cmdRole = command.role !== undefined ? command.role : (command.config && command.config.role !== undefined ? command.config.role : 0);
 
         if (userRole < cmdRole) {
@@ -403,6 +434,7 @@ bot.on('message', async (msg) => {
                 return await command.onStart({ bot, msg, args });
             }
         } catch (error) {
+            dashboardStats.commandRunsFailed++;
             console.error(`Error executing ${actualCommandName}:`, error.message);
             return bot.sendMessage(chatId, `❌ সিয়াম ভাই, কমান্ড রান করতে সমস্যা হইছে!`, { reply_to_message_id: msg.message_id });
         }
