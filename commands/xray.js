@@ -1,6 +1,7 @@
 const fs = require("fs-extra");
 const axios = require("axios");
 const path = require("path");
+require("../utils/canvasFonts");
 const { loadImage, createCanvas } = require("canvas");
 
 const XRAY_URL = "https://i.ibb.co.com/bRYqX9ms/Picsart-26-05-17-11-24-23-181.jpg";
