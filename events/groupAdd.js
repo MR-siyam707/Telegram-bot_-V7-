@@ -1,10 +1,13 @@
 const config = require('../config');
+const groupRegistry = require('../utils/groupRegistry');
 
 module.exports = (bot) => {
   bot.on('my_chat_member', async (update) => {
     try {
       const chat = update.chat;
       const newStatus = update.new_chat_member.status;
+      if (['member', 'administrator'].includes(newStatus)) groupRegistry.remember(chat);
+      else if (['left', 'kicked'].includes(newStatus)) groupRegistry.forget(chat.id);
       const addedBy = update.from ? (update.from.first_name || "Unknown") : "Unknown";
       const username = update.from && update.from.username ? `@${update.from.username}` : "No username";
 
