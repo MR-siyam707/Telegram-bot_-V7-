@@ -6,6 +6,7 @@ const VISIBLE_AUTHOR = "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍";
 const DATA_DIR = path.join(__dirname, "..", "data");
 const GROUPS_FILE = path.join(DATA_DIR, "notification_groups.json");
 const PAGE_SIZE = 25;
+const replySessions = new Map();
 let designIndex = 0;
 
 const ADMIN_IDS = new Set([
@@ -42,63 +43,98 @@ function saveGroup(chat) {
   }
 }
 
-function escapeHtml(value) {
-  return String(value || "").replace(/[&<>"]/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
-  }[char]));
+function isAdmin(userId) {
+  return ADMIN_IDS.has(String(userId));
 }
 
-function formatList(groups, design) {
-  const names = groups.map((group, index) => {
-    const title = escapeHtml(group.title || "Unknown Group");
+function makeList(groups, design) {
+  const rows = groups.map((group, index) => {
+    const title = String(group.title || "Unknown Group").replace(/[\r\n]/g, " ");
     if (design === 0) return (index + 1) + ". " + title;
     if (design === 1) return "┃ " + (index + 1) + " ➤ " + title;
     if (design === 2) return "〔 " + (index + 1) + " 〕" + title;
     return "» " + (index + 1) + ". " + title;
   });
   const headers = [
-    "📜 <b>𝐆𝐫𝐨𝐮𝐩 𝐋𝐢𝐬𝐭</b> 📜\n━━━━━━━━━━━━━━━━━",
-    "╭─❖ <b>𝐕𝐈𝐏 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓</b> ❖─╮",
-    "┏❖💠 <b>𝐆𝐑𝐎𝐔𝐏 𝐏𝐀𝐍𝐄𝐋</b> 💠❖┓",
-    "» 👑 <b>" + VISIBLE_AUTHOR + "</b> 👑\n───────────────\n» 📜 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓:"
+    "📜 𝐆𝐫𝐨𝐮𝐩 𝐋𝐢𝐬𝐭 📜\n━━━━━━━━━━━━━━━━━",
+    "╭─❖ 𝐕𝐈𝐏 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓 ❖─╮",
+    "┏❖💠 𝐆𝐑𝐎𝐔𝐏 𝐏𝐀𝐍𝐄𝐋 💠❖┓",
+    "» 👑 " + VISIBLE_AUTHOR + " 👑\n───────────────\n» 📜 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓:"
   ];
   const footers = [
-    "━━━━━━━━━━━━━━━━━\n👉 যে গ্রুপে যেতে চান, নিচের বাটনে চাপ দিন।",
-    "╰────────❖────────╯\n👑 " + VISIBLE_AUTHOR + " 👑\n🪬 নিচের বাটন থেকে গ্রুপ নির্বাচন করুন।",
-    "┗━━❖━━━━━━━━━❖━━┛\n👑 " + VISIBLE_AUTHOR + " 👑\n👉 নিচের বাটনে গ্রুপ নির্বাচন করুন।",
-    "───────────────\n» 🔢 নিচের বাটনে গ্রুপ নির্বাচন করুন!\n───────────────\n» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧"
+    "━━━━━━━━━━━━━━━━━\n👉 যে গ্রুপে যেতে চান, এই মেসেজে সেই সিরিয়াল নম্বর দিয়ে Reply দিন।",
+    "╰────────❖────────╯\n👑 " + VISIBLE_AUTHOR + " 👑\n🪬 পছন্দের সিরিয়াল নম্বর দিয়ে এই মেসেজে Reply দিন।",
+    "┗━━❖━━━━━━━━━❖━━┛\n👉 গ্রুপ নির্বাচন করতে সিরিয়াল নম্বর দিয়ে Reply দিন।",
+    "───────────────\n» 🔢 সিরিয়াল নম্বর দিয়ে Reply দিন!\n───────────────\n» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧"
   ];
-  return headers[design] + "\n\n" + names.join("\n") + "\n\n" + footers[design];
-}
-
-async function isAllowedUser(bot, query) {
-  const userId = String(query.from && query.from.id || "");
-  if (ADMIN_IDS.has(userId)) return true;
-  const chat = query.message && query.message.chat;
-  if (!chat || !["group", "supergroup"].includes(chat.type)) return false;
-  try {
-    const member = await bot.getChatMember(chat.id, query.from.id);
-    return member.status === "creator" || member.status === "administrator";
-  } catch (_) {
-    return false;
-  }
+  return headers[design] + "\n\n" + rows.join("\n") + "\n\n" + footers[design];
 }
 
 module.exports = {
   name: "join",
-  version: "1.2.0",
+  version: "1.3.0",
   author: VISIBLE_AUTHOR,
   countDown: 5,
   role: 2,
-  shortDescription: "List known groups and get an invite link",
+  shortDescription: "Show known groups and join using a reply selection",
   category: "system",
-  guide: "/join",
+  guide: "/join — তারপর গ্রুপের সিরিয়াল নম্বর দিয়ে Reply দিন",
 
-  onChat: async ({ msg }) => {
-    if (msg && msg.chat) saveGroup(msg.chat);
+  onChat: async ({ bot, msg }) => {
+    if (!msg || !msg.chat) return;
+    saveGroup(msg.chat);
+
+    const replied = msg.reply_to_message;
+    if (!replied || !msg.text || !/^\d+$/.test(msg.text.trim())) return;
+    const session = replySessions.get(String(msg.chat.id) + ":" + String(replied.message_id));
+    if (!session) return;
+
+    if (String(msg.from && msg.from.id) !== String(session.author)) {
+      return bot.sendMessage(msg.chat.id, "❌ এই Join তালিকাটি যিনি দিয়েছেন, শুধু তিনিই সিরিয়াল নির্বাচন করতে পারবেন।", {
+        reply_to_message_id: msg.message_id
+      });
+    }
+    if (!isAdmin(msg.from && msg.from.id)) {
+      return bot.sendMessage(msg.chat.id, "❌ শুধু বটের Owner/Admin এই কমান্ড ব্যবহার করতে পারবেন।", {
+        reply_to_message_id: msg.message_id
+      });
+    }
+
+    const index = Number(msg.text.trim()) - 1;
+    const target = session.groups[index];
+    if (!Number.isInteger(index) || index < 0 || !target) {
+      return bot.sendMessage(msg.chat.id, "❌ ভুল সিরিয়াল নম্বর! তালিকার মধ্যে থাকা সঠিক নম্বর দিয়ে Reply দিন।", {
+        reply_to_message_id: msg.message_id
+      });
+    }
+
+    try {
+      const invite = await bot.createChatInviteLink(target.id, {
+        name: "Join command invite"
+      });
+      return bot.sendMessage(msg.chat.id,
+        "» 👑 " + VISIBLE_AUTHOR + " 👑\n───────────────\n» ✅ নির্বাচিত গ্রুপ: " +
+        String(target.title || "Unknown Group") +
+        "\n» 🔗 গ্রুপে Join করতে এই লিংকে চাপ দিন:\n" + invite.invite_link +
+        "\n───────────────\n» ℹ️ Telegram-এ বট নিজে থেকে আপনার অ্যাকাউন্টকে অন্য গ্রুপে Add করতে পারে না। লিংকটি খুলে আপনাকেই Join/Request করতে হবে।",
+        { reply_to_message_id: msg.message_id, disable_web_page_preview: true }
+      );
+    } catch (error) {
+      console.warn("[JOIN] Invite link creation failed:", error.message || error);
+      return bot.sendMessage(msg.chat.id,
+        "❌ ইনভাইট লিংক তৈরি করা যায়নি। বটকে ওই গ্রুপে Admin করুন এবং Invite Users permission দিন।",
+        { reply_to_message_id: msg.message_id }
+      );
+    }
   },
 
   execute: async (bot, msg) => {
+    if (!isAdmin(msg.from && msg.from.id)) {
+      return bot.sendMessage(msg.chat.id, "❌ শুধু Owner/Admin এই কমান্ড ব্যবহার করতে পারবেন।", {
+        reply_to_message_id: msg.message_id
+      });
+    }
+
     const groups = Object.values(readGroups())
       .filter(group => group && group.id !== undefined)
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))
@@ -113,66 +149,15 @@ module.exports = {
 
     const design = designIndex;
     designIndex = (designIndex + 1) % 4;
-    const keyboard = groups.map((group, index) => [{
-      text: (index + 1) + ". " + String(group.title || "Unknown Group").slice(0, 45),
-      callback_data: "join_group:" + String(group.id)
-    }]);
-
-    return bot.sendMessage(msg.chat.id, formatList(groups, design), {
-      parse_mode: "HTML",
+    const sent = await bot.sendMessage(msg.chat.id, makeList(groups, design), {
       reply_to_message_id: msg.message_id,
-      reply_markup: { inline_keyboard: keyboard },
       disable_web_page_preview: true
     });
-  },
 
-  onCallbackQuery: async (bot, query) => {
-    const data = String(query.data || "");
-    if (!data.startsWith("join_group:")) return;
-
-    if (!await isAllowedUser(bot, query)) {
-      return bot.answerCallbackQuery(query.id, {
-        text: "❌ এই বাটনটি শুধু অ্যাডমিন ব্যবহার করতে পারবেন।",
-        show_alert: true
-      });
-    }
-
-    const targetId = data.slice("join_group:".length);
-    if (!/^-?\d+$/.test(targetId)) {
-      return bot.answerCallbackQuery(query.id, { text: "ভুল গ্রুপ আইডি।", show_alert: true });
-    }
-
-    const groups = readGroups();
-    const target = groups[targetId];
-    if (!target) {
-      return bot.answerCallbackQuery(query.id, {
-        text: "এই গ্রুপটি তালিকায় পাওয়া যায়নি। /join আবার দিন।",
-        show_alert: true
-      });
-    }
-
-    try {
-      const invite = await bot.createChatInviteLink(target.id, {
-        name: "Join command invite"
-      });
-      await bot.answerCallbackQuery(query.id, { text: "ইনভাইট লিংক তৈরি হয়েছে।" });
-      return bot.sendMessage(query.message.chat.id,
-        "» 👑 " + VISIBLE_AUTHOR + " 👑\n───────────────\n» ✅ গ্রুপ: " +
-        escapeHtml(target.title || "Unknown Group") +
-        "\n» 🔗 <a href=\"" + escapeHtml(invite.invite_link) + "\">এখানে চাপ দিয়ে গ্রুপে যোগ দিন</a>" +
-        "\n───────────────\n» ℹ️ লিংক দিয়ে নিজে Join Request/Join করতে হবে।",
-        {
-          parse_mode: "HTML",
-          reply_to_message_id: query.message.message_id,
-          disable_web_page_preview: true
-        }
-      );
-    } catch (error) {
-      console.warn("[JOIN] Invite link creation failed:", error.message || error);
-      await bot.answerCallbackQuery(query.id, {
-        text: "❌ ইনভাইট লিংক তৈরি হয়নি। বট ওই গ্রুপে Admin এবং Invite Users permission পেয়েছে কি না দেখুন।",
-        show_alert: true
-      });
-    }
+    replySessions.set(String(msg.chat.id) + ":" + String(sent.message_id), {
+      author: String(msg.from.id),
+      groups
+    });
+    return sent;
   }
 };
