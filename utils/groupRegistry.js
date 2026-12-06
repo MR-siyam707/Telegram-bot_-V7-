@@ -38,10 +38,27 @@ function remember(chat) {
 }
 
 function forget(chatId) {
+    const id = String(chatId);
     const data = readRegistry();
-    if (!Object.prototype.hasOwnProperty.call(data, String(chatId))) return;
-    delete data[String(chatId)];
-    writeRegistry(data);
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(data, id)) {
+        delete data[id];
+        writeRegistry(data);
+        changed = true;
+    }
+    // Remove the legacy tracker entry too, so a successfully left group is not re-added.
+    try {
+        const legacyFile = path.join(dataDir, 'sall-messages.json');
+        const legacy = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
+        if (legacy && typeof legacy === 'object' && Object.prototype.hasOwnProperty.call(legacy, id)) {
+            delete legacy[id];
+            const tempFile = legacyFile + '.tmp';
+            fs.writeFileSync(tempFile, JSON.stringify(legacy), 'utf8');
+            fs.renameSync(tempFile, legacyFile);
+            changed = true;
+        }
+    } catch (_) {}
+    return changed;
 }
 
 function list() {
