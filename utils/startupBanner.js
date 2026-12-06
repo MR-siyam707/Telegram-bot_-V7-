@@ -15,7 +15,7 @@ function showStartupBanner({
     const colorEnabled = process.env.NO_COLOR !== '1';
     const paint = (color, value) => colorEnabled
         ? ANSI[color] + String(value) + ANSI.reset : String(value);
-    const divider = paint('cyan', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    const divider = paint('cyan', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
     const owner = '𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍';
     const botName = '𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧';
     const botUsername = config.botUsername ? '@' + config.botUsername : 'Not configured';
@@ -70,8 +70,7 @@ function showStartupBanner({
     const section = (title, color) => console.log(paint('bold', paint(color, title)));
     const printRows = list => list.forEach(([color, value]) => console.log(paint(color, value)));
     console.log('\n' + divider);
-    console.log(paint('bold', paint('cyan', '                 🧚‍♀️ ' + botName)));
-    console.log(paint('bold', paint('yellow', '                    👑 ' + owner + ' 👑')));
+    console.log(paint('bold', paint('cyan', '🧚‍♀️  ' + botName + '   ✦   👑 ' + owner + ' 👑')));
     console.log(divider);
     section('𝐁𝐎𝐓 𝐈𝐍𝐅𝐎𝐑𝐌𝐀𝐓𝐈𝐎𝐍', 'cyan');
     printRows(features.slice(0, 7));
@@ -94,6 +93,50 @@ function showStartupBanner({
     console.log(divider);
     section('𝐂𝐎𝐍𝐓𝐀𝐂𝐓', 'yellow');
     printRows(features.slice(26));
+    console.log(divider);
+    section('𝐒𝐓𝐀𝐑𝐓𝐔𝐏 𝐒𝐓𝐀𝐓𝐔𝐒 & 𝐃𝐈𝐀𝐆𝐍𝐎𝐒𝐓𝐈𝐂𝐒 | বট চালুর অবস্থা ও সমস্যা', 'cyan');
+    console.log(paint('green', '◆ Telegram Polling: ' + (loadStats.pollingStatus || 'Initialization requested; connection not yet confirmed')));
+    console.log(paint('white', '  টেলিগ্রাম সংযোগ: বট সংযোগ শুরু করার অনুরোধ পাঠিয়েছে; শুধু এই বার্তা দেখে সংযোগ সম্পূর্ণ হয়েছে বলা যাচ্ছে না।'));
+    const startupIssues = [];
+    if (loadStats.telegramTokenConfigured === false) {
+        startupIssues.push({
+            en: 'Telegram bot token is missing.',
+            bn: 'বট টোকেন পাওয়া যায়নি। config.js / environment configuration-এ BotFather থেকে পাওয়া সঠিক টোকেন সেট করতে হবে।'
+        });
+    }
+    if ((loadStats.commandsFailed || 0) > 0) {
+        startupIssues.push({
+            en: loadStats.commandsFailed + ' command module(s) failed to load.',
+            bn: 'কিছু কমান্ড ফাইল লোড হয়নি। নিচে দেখানো ফাইলের নাম ও error দেখে সংশ্লিষ্ট ফাইলের কোড, dependency এবং syntax ঠিক করতে হবে।'
+        });
+    }
+    if ((loadStats.eventsFailed || 0) > 0) {
+        startupIssues.push({
+            en: loadStats.eventsFailed + ' event module(s) failed to load.',
+            bn: 'কিছু event ফাইল লোড হয়নি। সংশ্লিষ্ট event ফাইলের error দেখে কোড বা প্রয়োজনীয় dependency ঠিক করতে হবে।'
+        });
+    }
+    if ((loadStats.privateFailed || 0) > 0) {
+        startupIssues.push({
+            en: loadStats.privateFailed + ' private module(s) failed to load.',
+            bn: 'কিছু private কমান্ড/মডিউল লোড হয়নি। private ফোল্ডারের সংশ্লিষ্ট ফাইল ও dependency পরীক্ষা করতে হবে।'
+        });
+    }
+    if (failedFiles.length) {
+        console.log(paint('red', '◆ STARTUP FILE ERRORS / চালুর সময় ফাইলের সমস্যা:'));
+        failedFiles.forEach(item => console.log(paint('red', '  • ' + item)));
+    }
+    if (startupIssues.length) {
+        startupIssues.forEach((issue, index) => {
+            console.log(paint('red', '◆ ' + (index + 1) + '. ' + issue.en));
+            console.log(paint('yellow', '  বাংলা করণীয়: ' + issue.bn));
+        });
+    } else if (!failedFiles.length) {
+        console.log(paint('green', '◆ No startup module-loading errors detected.'));
+        console.log(paint('green', '  বাংলা: বট চালুর সময় কমান্ড, event বা private মডিউল লোডিংয়ে কোনো সমস্যা ধরা পড়েনি।'));
+    }
+    console.log(paint('yellow', '◆ Note: Telegram network/API errors, if they occur after startup, will be printed in the hosting log.'));
+    console.log(paint('yellow', '  বাংলা: বট চালুর পরে Telegram API বা ইন্টারনেট সংযোগে সমস্যা হলে Hosting-এর Console/Logs-এ ইংরেজি error এবং বাংলা করণীয় দেখানো হবে।'));
     console.log(divider);
     console.log(paint('bold', paint('green', '          ✦ BOT ENGINE INITIALIZED | বট চালু হয়েছে ✦')));
     console.log(divider + '\n');
