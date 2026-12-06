@@ -2,6 +2,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
+const userStore = require('./utils/userStore');
 
 global.activeReplies = new Map();
 global.telegramPendingChats = [];
@@ -107,6 +108,8 @@ bot.on('message', async (msg) => {
         const chatId = msg.chat.id;
         const userId = msg.from ? String(msg.from.id) : "0";
         const userRole = getUserRole(userId);
+        if (msg.from) userStore.trackUser(msg.from);
+        if (userStore.get(userId)?.banned?.status === true && userRole < 2) return;
         const currentPrefix = config.prefix !== undefined ? config.prefix : '/';
 
         for (const command of commands.values()) {
@@ -160,6 +163,35 @@ bot.on('message', async (msg) => {
         }
 
         if (!hasPrefix) return;
+
+        if (userRole < 2) {
+            const commandCount = userStore.incrementCommandCount(userId);
+            if (commandCount >= 10) {
+                const now = new Date();
+                const time = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour12: false });
+                const date = now.toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' });
+                const userData = userStore.get(userId);
+                const name = userData?.name || 'Unknown';
+                const reason = '🤭🔰✅';
+                userStore.set(userId, {
+                    banned: { status: true, reason, date: date + ' - ' + time, timeOnly: time, dateOnly: date }
+                });
+                userStore.resetCommandCount(userId);
+                return bot.sendMessage(chatId, `━━━━━━━━━━━━━━━
+👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
+━━━━━━━━━━━━━━━
+🆔 𝐀𝐔𝐓𝐎-𝐁𝐀𝐍𝐍𝐄𝐃
+━━━━━━━━━━━━━━━
+» 👤 𝐍𝐚𝐦𝐞: ${name}
+» 🆔 𝐔𝐈𝐃: ${userId}
+» ⏰ 𝐓𝐢𝐦𝐞: ${time}
+» 📅 𝐃𝐚𝐭𝐞: ${date}
+» 📌 𝐑𝐞𝐚𝐬𝐨𝐧: ${reason}
+━━━━━━━━━━━━━━━
+🧚‍♀️ 𝐍𝐈𝐉𝐇𝐔𝐌 𝐂𝐇𝐀𝐓𝐁𝐎𝐓
+━━━━━━━━━━━━━━━`, { reply_to_message_id: msg.message_id });
+            }
+        }
 
         if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
             if (userRole < 2) {
