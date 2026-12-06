@@ -147,6 +147,21 @@ ${command.description}`.slice(0, 1024);
 
 async function sendHelp(bot, msg, commands) {
   const page = buildMenu(commands, 0);
+
+  // Telegram animation captions are limited to 1024 characters, so keep
+  // the full 50-command menu in its own editable text message.
+  for (const gifUrl of GIF_URLS) {
+    try {
+      await bot.sendAnimation(msg.chat.id, gifUrl, {
+        caption: "🤖 ESB-BOT • COMMAND MENU",
+        reply_to_message_id: msg.message_id
+      });
+      break;
+    } catch (error) {
+      console.warn("[HELP GIF] Could not send:", gifUrl, error.message);
+    }
+  }
+
   return bot.sendMessage(msg.chat.id, page.text, {
     entities: page.entities,
     reply_to_message_id: msg.message_id,
