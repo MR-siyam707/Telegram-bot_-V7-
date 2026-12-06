@@ -99,12 +99,12 @@ module.exports = {
       ctx.fillRect(0, 0, W, H);
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 36px Sans";
+      ctx.font = 'bold 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
       ctx.textAlign = "center";
       ctx.fillText(targetName, W / 2, 90);
 
       ctx.fillStyle = "#d9dee3";
-      ctx.font = "24px Sans";
+      ctx.font = '24px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
       ctx.fillText("00:14", W / 2, 130);
 
       const pipW = 200;
@@ -194,7 +194,7 @@ function drawAvatarPlaceholder(ctx, user, x, y, w, h) {
   ctx.fillRect(x, y, w, h);
   const initials = (user.first_name || "U").slice(0, 1).toUpperCase();
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 100px Sans";
+  ctx.font = 'bold 100px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(initials, x + w / 2, y + h / 2);
