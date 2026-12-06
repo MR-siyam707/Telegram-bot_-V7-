@@ -1,6 +1,7 @@
 const fs = require("fs-extra");
 const axios = require("axios");
 const path = require("path");
+require("../utils/canvasFonts");
 const { loadImage, createCanvas } = require("canvas");
 
 module.exports = {
