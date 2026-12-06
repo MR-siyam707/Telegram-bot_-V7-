@@ -139,9 +139,7 @@ bot.on('chat_join_request', (request) => {
 });
 
 bot.on('polling_error', (error) => {
-    const detail = error && error.message ? error.message : String(error);
-    console.error('[TELEGRAM POLLING ERROR / টেলিগ্রাম সংযোগে সমস্যা] ' + detail);
-    console.error('[বাংলা করণীয়] Bot token সঠিক আছে কি না, Hosting-এর internet/network সচল কি না এবং Telegram API-তে সংযোগ হচ্ছে কি না পরীক্ষা করুন। একই error বারবার এলে সম্পূর্ণ error log দেখে সংশ্লিষ্ট কারণ ঠিক করুন।');
+    console.log(`[Polling Error]: ${error.message}`);
 });
 
 const commands = new Map();
@@ -239,7 +237,7 @@ function loadAllModules() {
 }
 
 loadAllModules();
-showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size, loadStats: { ...dashboardStats, telegramTokenConfigured: Boolean(token), pollingStatus: 'Polling initialization requested; Telegram connection pending' } });
+showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size, loadStats: dashboardStats });
 
 function getUserRole(userId) {
     const idStr = String(userId);
