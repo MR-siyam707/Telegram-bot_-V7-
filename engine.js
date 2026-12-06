@@ -368,7 +368,10 @@ bot.on('message', async (msg) => {
             let rawCmd = args.shift().toLowerCase();
             commandName = rawCmd.includes('@') ? rawCmd.split('@')[0] : rawCmd;
         } else {
-            if (userRole > 0) {
+            // Allow recognized prefixless commands for all group members.
+            // Keep the existing owner/admin-only prefixless behavior in private chats.
+            const isGroupChat = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
+            if (isGroupChat || userRole > 0) {
                 const tempArgs = text.split(/ +/);
                 const firstWord = tempArgs[0].toLowerCase();
                 let cleanFirstWord = firstWord.includes('@') ? firstWord.split('@')[0] : firstWord;
