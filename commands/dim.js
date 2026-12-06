@@ -103,7 +103,7 @@ module.exports = {
             ctx.lineWidth = 5;
             ctx.stroke();
 
-            ctx.font = "bold 28px Arial";
+            ctx.font = 'bold 28px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
             ctx.fillStyle = "#ffffff";
             ctx.textAlign = "center";
             ctx.strokeStyle = "#000000";
