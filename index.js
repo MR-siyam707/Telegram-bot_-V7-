@@ -63,17 +63,18 @@ function trackSallMessage(chat, messageId, fromBot) {
     const chatId = String(chat.id);
     if (!Array.isArray(sallStore[chatId])) sallStore[chatId] = [];
     const id = Number(messageId);
-    const existing = sallStore[chatId].find(item => Number(item.message_id) === id);
-    if (existing) {
-        if (fromBot) existing.from_bot = true;
-        existing.date = Date.now();
+    const items = sallStore[chatId];
+    const now = Date.now();
+    const last = items[items.length - 1];
+    if (last && Number(last.message_id) === id) {
+        if (fromBot) last.from_bot = true;
+        last.date = now;
     } else {
-        sallStore[chatId].push({ message_id: id, from_bot: !!fromBot, date: Date.now() });
+        items.push({ message_id: id, from_bot: !!fromBot, date: now });
     }
-    const cutoff = Date.now() - 48 * 60 * 60 * 1000;
-    sallStore[chatId] = sallStore[chatId]
-        .filter(item => item && Number(item.message_id) && Number(item.date) >= cutoff)
-        .slice(-3000);
+    const cutoff = now - 48 * 60 * 60 * 1000;
+    while (items.length && Number(items[0].date) < cutoff) items.shift();
+    if (items.length > 3000) items.splice(0, items.length - 3000);
     saveSallStore();
 }
 global.sallTracker = {
