@@ -22,9 +22,85 @@ const bot = new TelegramBot(token, {
     polling: {
         interval: 300,
         autoStart: true,
-        params: { timeout: 10, allowed_updates: ['message', 'callback_query', 'chat_join_request', 'my_chat_member', 'chat_member'] }
+        params: { timeout: 10, allowed_updates: ['message', 'callback_query', 'chat_join_request', 'my_chat_member', 'chat_member', 'message_reaction'] }
     }
 });
+
+// Track recent group messages so the admin cleanup command can remove messages
+// the bot has actually observed. Telegram does not expose full chat history.
+const sallStorePath = path.join(__dirname, 'data', 'sall-messages.json');
+let sallStore = {};
+try {
+    fs.mkdirSync(path.dirname(sallStorePath), { recursive: true });
+    sallStore = JSON.parse(fs.readFileSync(sallStorePath, 'utf8'));
+    if (!sallStore || typeof sallStore !== 'object' || Array.isArray(sallStore)) sallStore = {};
+} catch (error) {
+    sallStore = {};
+}
+function saveSallStore() {
+    try {
+        const tempPath = sallStorePath + '.tmp';
+        fs.writeFileSync(tempPath, JSON.stringify(sallStore));
+        fs.renameSync(tempPath, sallStorePath);
+    } catch (error) {
+        console.error('[SALL Tracker Save Error]:', error.message);
+    }
+}
+function trackSallMessage(chat, messageId, fromBot) {
+    if (!chat || !['group', 'supergroup'].includes(chat.type) || !messageId) return;
+    const chatId = String(chat.id);
+    if (!Array.isArray(sallStore[chatId])) sallStore[chatId] = [];
+    const id = Number(messageId);
+    const existing = sallStore[chatId].find(item => Number(item.message_id) === id);
+    if (existing) {
+        if (fromBot) existing.from_bot = true;
+        existing.date = Date.now();
+    } else {
+        sallStore[chatId].push({ message_id: id, from_bot: !!fromBot, date: Date.now() });
+    }
+    const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+    sallStore[chatId] = sallStore[chatId]
+        .filter(item => item && Number(item.message_id) && Number(item.date) >= cutoff)
+        .slice(-3000);
+    saveSallStore();
+}
+global.sallTracker = {
+    track: trackSallMessage,
+    get: (chatId, mode) => {
+        const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+        const items = Array.isArray(sallStore[String(chatId)]) ? sallStore[String(chatId)] : [];
+        return items.filter(item => Number(item.date) >= cutoff && (mode === 'all' || item.from_bot === true))
+            .map(item => ({ ...item }));
+    },
+    remove: (chatId, messageId) => {
+        const key = String(chatId);
+        sallStore[key] = (sallStore[key] || []).filter(item => Number(item.message_id) !== Number(messageId));
+        if (!sallStore[key].length) delete sallStore[key];
+        saveSallStore();
+    },
+    clear: (chatId) => {
+        delete sallStore[String(chatId)];
+        saveSallStore();
+    }
+};
+
+// Record messages sent through the bot's Telegram send methods.
+const sallSendMethods = [
+    'sendMessage', 'sendPhoto', 'sendVideo', 'sendAnimation', 'sendDocument',
+    'sendAudio', 'sendVoice', 'sendSticker', 'sendVideoNote', 'sendLocation',
+    'sendVenue', 'sendContact', 'sendPoll', 'sendDice'
+];
+for (const method of sallSendMethods) {
+    if (typeof bot[method] !== 'function') continue;
+    const originalMethod = bot[method].bind(bot);
+    bot[method] = async (...args) => {
+        const result = await originalMethod(...args);
+        if (result && result.chat && result.message_id) {
+            trackSallMessage(result.chat, result.message_id, true);
+        }
+        return result;
+    };
+}
 
 // Capture Telegram group/channel join requests for the pending command.
 bot.on('chat_join_request', (request) => {
@@ -163,6 +239,8 @@ bot.on('message', async (msg) => {
         const chatId = msg.chat.id;
         const userId = msg.from ? String(msg.from.id) : "0";
         const userRole = getUserRole(userId);
+        // Track every observed group member message before access-mode filters.
+        trackSallMessage(msg.chat, msg.message_id, false);
         if (msg.from) userStore.trackUser(msg.from);
         if (userStore.get(userId)?.banned?.status === true && userRole < 2) return;
 
@@ -337,6 +415,31 @@ bot.on('message', async (msg) => {
 
     } catch (err) {
         console.error("Global Error:", err.message);
+    }
+});
+
+bot.on('message_reaction', async (update) => {
+    try {
+        if (!update || !update.chat || !update.message_id || !update.user) return;
+        const actorId = String(update.user.id);
+        const isConfiguredAdmin = actorId === String(config.ownerID) ||
+            (config.adminIDs || []).map(String).includes(actorId);
+        if (!isConfiguredAdmin) return;
+
+        const tracked = global.sallTracker.get(update.chat.id, 'bot')
+            .some(item => Number(item.message_id) === Number(update.message_id));
+        if (!tracked) return;
+
+        const allowedEmoji = new Set(['👏', '😡', '😁']);
+        const reacted = (update.new_reaction || []).some(reaction =>
+            reaction && reaction.type === 'emoji' && allowedEmoji.has(reaction.emoji)
+        );
+        if (!reacted) return;
+
+        await bot.deleteMessage(update.chat.id, update.message_id);
+        global.sallTracker.remove(update.chat.id, update.message_id);
+    } catch (error) {
+        console.error('[SALL Reaction Delete Error]:', error.message);
     }
 });
 
