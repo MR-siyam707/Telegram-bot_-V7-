@@ -121,6 +121,19 @@ function getUserRole(userId) {
     return 0;
 }
 
+function getAdminOnlySettings() {
+    const settingsPath = path.join(__dirname, 'data', 'admin-only.json');
+    try {
+        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        return {
+            enabled: saved.enabled === true,
+            notify: saved.notify !== false
+        };
+    } catch (error) {
+        return { enabled: false, notify: true };
+    }
+}
+
 bot.on('message', async (msg) => {
     try {
         if (!msg || !msg.chat) return;
@@ -211,6 +224,17 @@ bot.on('message', async (msg) => {
         }
 
         if (!hasPrefix) return;
+
+        const adminOnlySettings = getAdminOnlySettings();
+        if (adminOnlySettings.enabled && userRole < 2) {
+            if (adminOnlySettings.notify) {
+                return bot.sendMessage(chatId,
+                    "⛔ এই বটটি বর্তমানে Admin Only Mode-এ আছে।\nশুধু Owner/Admin কমান্ড ব্যবহার করতে পারবেন।",
+                    { reply_to_message_id: msg.message_id }
+                );
+            }
+            return;
+        }
 
         if (userRole < 2) {
             const commandCount = userStore.incrementCommandCount(userId);
