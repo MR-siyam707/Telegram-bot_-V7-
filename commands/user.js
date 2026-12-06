@@ -24,7 +24,7 @@ function getTargetFromMessage(msg, args, offset = 1) {
         return {
             id: String(msg.reply_to_message.from.id),
             name: [msg.reply_to_message.from.first_name, msg.reply_to_message.from.last_name].filter(Boolean).join(' ') || 'Unknown',
-            reason: args.join(' ')
+            reason: args.slice(1).join(' ')
         };
     }
 
@@ -34,7 +34,7 @@ function getTargetFromMessage(msg, args, offset = 1) {
         return {
             id: String(target.id),
             name: [target.first_name, target.last_name].filter(Boolean).join(' ') || target.username || 'Unknown',
-            reason: args.slice(offset).join(' ')
+            reason: args.slice(offset + 1).join(' ')
         };
     }
 
