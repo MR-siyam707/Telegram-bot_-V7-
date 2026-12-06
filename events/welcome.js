@@ -297,50 +297,75 @@ async function createWelcomeGif(data) {
   return filePath;
 }
 
-async function sendWelcome(bot, msg, member) {
+async function createWelcomeImage(data) {
+  fs.ensureDirSync(CACHE_DIR);
+  const filePath = path.join(CACHE_DIR, "welcome_" + data.chatId + "_" + Date.now() + ".png");
+  const canvas = Canvas.createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext("2d");
+  drawFrame(ctx, 0, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
+  await fs.writeFile(filePath, canvas.toBuffer("image/png"));
+  return filePath;
+}
+
+async function sendWelcome(bot, msg, members) {
   const chatId = msg.chat.id;
   const actor = msg.from || null;
-  const newcomer = member;
-  let memberNo = 0;
-  try { memberNo = await bot.getChatMemberCount(chatId); } catch (_) {}
+  const firstMember = members[0];
+  let memberCount = 0;
+  try { memberCount = await bot.getChatMemberCount(chatId); } catch (_) {}
 
-  const [addedByPhoto, groupPhoto, newcomerPhoto] = await Promise.all([
+  const [addedByPhoto, groupPhoto, firstMemberPhoto] = await Promise.all([
     actor ? getPhoto(bot, actor.id) : Promise.resolve(null),
     getPhoto(bot, chatId, true),
-    getPhoto(bot, newcomer.id)
+    getPhoto(bot, firstMember.id)
   ]);
 
   const addedBy = displayName(actor);
-  const newName = displayName(newcomer);
+  const names = members.map(displayName);
   const groupName = msg.chat.title || "Our Group";
   const palette = palettes[Math.floor(Math.random() * palettes.length)];
-  const filePath = await createWelcomeGif({
+  const isBatch = members.length > 1;
+  const newcomerLabel = isBatch ? members.length + " MEMBERS" : names[0];
+  const fileData = {
     chatId,
     addedBy,
-    newcomer: newName,
-    memberNo: memberNo || "—",
+    newcomer: newcomerLabel,
+    memberNo: isBatch ? String(members.length) + " JOINED" : (memberCount || "—"),
     palette,
-    photos: { addedBy: addedByPhoto, group: groupPhoto, newcomer: newcomerPhoto }
-  });
+    photos: { addedBy: addedByPhoto, group: groupPhoto, newcomer: firstMemberPhoto }
+  };
 
-  const caption = "🎉 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐎𝐔𝐑 𝐆𝐑𝐎𝐔𝐏 🎉\n\n" +
-    "🌸 নতুন একজন সদস্য আমাদের পরিবারের সাথে যুক্ত হয়েছে!\n\n" +
-    "👤 𝐍𝐄𝐖 𝐌𝐄𝐌𝐁𝐄𝐑: " + newName + "\n" +
-    "➕ 𝐀𝐃𝐃𝐄𝐃 𝐁𝐘: " + addedBy + "\n" +
-    "👥 𝐆𝐑𝐎𝐔𝐏: " + groupName + "\n" +
-    "🔢 𝐌𝐄𝐌𝐁𝐄𝐑 𝐍𝐎: " + (memberNo || "—") + "\n\n" +
-    "━━━━━━━━━━━━━━━\n" +
-    "💖 তোমাকে আমাদের ছোট্ট পরিবারে স্বাগতম!\n" +
-    "✨ সবার সাথে ভালো ব্যবহার করবে এবং গ্রুপের নিয়ম মেনে চলবে।\n" +
-    "🦋 𝐄𝐍𝐉𝐎𝐘 𝐘𝐎𝐔𝐑 𝐒𝐓𝐀𝐘!\n" +
-    "━━━━━━━━━━━━━━━\n" +
+  const caption = "🎉 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐎𝐔𝐑 𝐆𝐑𝐎𝐔𝐏 🎉\\n\\n" +
+    (isBatch
+      ? "🌸 একসাথে " + members.length + " জন নতুন সদস্য আমাদের পরিবারের সাথে যুক্ত হয়েছে!\\n\\n"
+      : "🌸 নতুন একজন সদস্য আমাদের পরিবারের সাথে যুক্ত হয়েছে!\\n\\n") +
+    "👤 𝐍𝐄𝐖 𝐌𝐄𝐌𝐁𝐄𝐑: " + names.join(", ") + "\\n" +
+    "➕ 𝐀𝐃𝐃𝐄𝐃 𝐁𝐘: " + addedBy + "\\n" +
+    "👥 𝐆𝐑𝐎𝐔𝐏: " + groupName + "\\n" +
+    "🔢 𝐌𝐄𝐌𝐁𝐄𝐑 𝐍𝐎: " + (memberCount || "—") + "\\n\\n" +
+    "━━━━━━━━━━━━━━━\\n" +
+    "💖 তোমাদের সবাইকে আমাদের ছোট্ট পরিবারে স্বাগতম!\\n" +
+    "✨ সবার সাথে ভালো ব্যবহার করবে এবং গ্রুপের নিয়ম মেনে চলবে।\\n" +
+    "🦋 𝐄𝐍𝐉𝐎𝐘 𝐘𝐎𝐔𝐑 𝐒𝐓𝐀𝐘!\\n" +
+    "━━━━━━━━━━━━━━━\\n" +
     "👑 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐍𝐈𝐉𝐇𝐔𝐌 𝐁𝐎𝐓";
 
+  const filePath = isBatch
+    ? await createWelcomeImage(fileData)
+    : await createWelcomeGif(fileData);
+
   try {
-    await bot.sendAnimation(chatId, filePath, {
-      caption,
-      reply_to_message_id: msg.message_id
-    });
+    if (isBatch) {
+      await bot.sendPhoto(chatId, filePath, {
+        caption,
+        reply_to_message_id: msg.message_id
+      });
+    } else {
+      await bot.sendAnimation(chatId, filePath, {
+        caption,
+        reply_to_message_id: msg.message_id
+      });
+    }
   } finally {
     try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
   }
@@ -350,18 +375,20 @@ module.exports = function (bot) {
   bot.on("message", async (msg) => {
     if (!msg || !msg.chat || !Array.isArray(msg.new_chat_members) || !msg.new_chat_members.length) return;
 
-    for (const member of msg.new_chat_members) {
-      if (!member || member.is_bot) continue;
+    const members = msg.new_chat_members.filter(member => member && !member.is_bot);
+    if (!members.length) return;
+
+    try {
+      await sendWelcome(bot, msg, members);
+    } catch (error) {
+      console.error("[WELCOME ERROR]:", error.message);
       try {
-        await sendWelcome(bot, msg, member);
-      } catch (error) {
-        console.error("[WELCOME ERROR]:", error.message);
-        try {
-          await bot.sendMessage(msg.chat.id, "🎉 Welcome " + displayName(member) + "! গ্রুপে স্বাগতম।", {
-            reply_to_message_id: msg.message_id
-          });
-        } catch (_) {}
-      }
+        const names = members.map(displayName).join(", ");
+        await bot.sendMessage(msg.chat.id, "🎉 Welcome " + names + "! গ্রুপে স্বাগতম।", {
+          reply_to_message_id: msg.message_id
+        });
+      } catch (_) {}
     }
   });
 };
+
