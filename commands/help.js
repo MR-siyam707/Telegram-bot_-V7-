@@ -1,4 +1,5 @@
-const PAGE_SIZE = 18;
+const PAGE_SIZE = 7;
+const PICKER_SIZE = 12;
 
 const GIF_URLS = [
   "https://i.imgur.com/Xw6JTfn.gif",
@@ -7,18 +8,9 @@ const GIF_URLS = [
 ];
 
 const CATEGORY_EMOJIS = {
-  system: "⚙️",
-  economy: "💰",
-  moderation: "🛡️",
-  fun: "🎮",
-  general: "🌿",
-  admin: "👑",
-  media: "🎬",
-  utility: "🧰",
-  utilities: "🧰",
-  game: "🎯",
-  games: "🎮",
-  others: "📁"
+  system: "⚙️", economy: "💰", moderation: "🛡️", fun: "🎮",
+  general: "🌿", admin: "👑", media: "🎬", utility: "🧰",
+  utilities: "🧰", game: "🎯", games: "🎮", others: "📁"
 };
 
 function fancyFont(value = "") {
@@ -35,12 +27,10 @@ function fancyFont(value = "") {
 }
 
 function getCommands(bot) {
-  if (!bot || !bot.commands || typeof bot.commands.values !== "function") return [];
-
+  if (!bot?.commands || typeof bot.commands.values !== "function") return [];
   return [...bot.commands.values()]
     .filter(command => command && (command.name || command.config?.name))
     .map(command => ({
-      module: command,
       name: String(command.name || command.config.name).toLowerCase(),
       aliases: command.aliases || command.config?.aliases || [],
       category: String(command.category || command.config?.category || "others").toLowerCase(),
@@ -53,85 +43,105 @@ function getCommands(bot) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function buildPage(commands, page) {
+function navigation(page, totalPages, mode) {
+  const row = [];
+  if (page > 0) row.push({ text: "⬅️ BACK", callback_data: `help:${mode}:${page - 1}` });
+  row.push({ text: "🏠 HOME", callback_data: "help:menu:0" });
+  if (page < totalPages - 1) row.push({ text: "➡️ NEXT", callback_data: `help:${mode}:${page + 1}` });
+  return row;
+}
+
+function buildMenu(commands, page = 0) {
   const totalPages = Math.max(1, Math.ceil(commands.length / PAGE_SIZE));
-  const currentPage = Math.min(Math.max(0, page), totalPages - 1);
-  const start = currentPage * PAGE_SIZE;
+  const current = Math.min(Math.max(0, page), totalPages - 1);
+  const start = current * PAGE_SIZE;
   const visible = commands.slice(start, start + PAGE_SIZE);
+  const groups = {};
 
-  const categories = {};
   for (const command of visible) {
-    if (!categories[command.category]) categories[command.category] = [];
-    categories[command.category].push(command);
+    (groups[command.category] ||= []).push(command);
   }
 
-  let text = `╭━━━〔 📜 ${fancyFont("COMMAND HUB")} 〕━━━╮\n`;
-  text += `┃  🤖 𝗘𝗦𝗕-𝗕𝗢𝗧  •  ${commands.length} COMMANDS\n`;
-  text += `╰━━━━━━━━━━━━━━━━━━━━━━╯\n`;
+  let caption = `╭━━〔 📜 ${fancyFont("COMMAND HUB")} 〕━━╮\n`;
+  caption += `🤖 𝗘𝗦𝗕-𝗕𝗢𝗧  •  ${commands.length} COMMANDS\n╰━━━━━━━━━━━━━━━━━━╯\n`;
 
-  for (const [category, items] of Object.entries(categories)) {
-    const emoji = CATEGORY_EMOJIS[category] || "📁";
-    text += `\n${emoji} 『 ${fancyFont(category.toUpperCase())} 』 • ${items.length}\n`;
-    for (const item of items) {
-      text += `  ├➤ /${fancyFont(item.name)}\n`;
+  for (const [category, items] of Object.entries(groups)) {
+    caption += `\n${CATEGORY_EMOJIS[category] || "📁"} ${fancyFont(category.toUpperCase())}\n`;
+    caption += items.map(item => `  ├➤ /${fancyFont(item.name)}`).join("\n") + "\n";
+  }
+
+  caption += `\n📄 PAGE ${current + 1}/${totalPages}  •  Tap HELP 2 for clickable commands\n👑 DEV: 𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡`;
+
+  const keyboard = [
+    [{ text: "✨ HELP 2 • COMMAND SELECT", callback_data: "help:picker:0" }],
+    navigation(current, totalPages, "menu")
+  ];
+
+  return { caption: caption.slice(0, 1024), reply_markup: { inline_keyboard: keyboard }, page: current };
+}
+
+function buildPicker(commands, page = 0) {
+  const totalPages = Math.max(1, Math.ceil(commands.length / PICKER_SIZE));
+  const current = Math.min(Math.max(0, page), totalPages - 1);
+  const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
+  const keyboard = [];
+
+  for (let i = 0; i < visible.length; i += 2) {
+    const row = [];
+    for (const command of visible.slice(i, i + 2)) {
+      // Telegram inserts the selected command into the chat input; the user sends it.
+      row.push({
+        text: `/${command.name}`,
+        switch_inline_query_current_chat: `/${command.name} `
+      });
     }
+    keyboard.push(row);
   }
 
-  text += `\n━━━━━━━━━━━━━━━━━━━━━━\n`;
-  text += `📄 PAGE: ${currentPage + 1}/${totalPages}\n`;
-  text += `💡 /help <command> — command details\n`;
-  text += `👑 DEV: 𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡`;
+  keyboard.push([{ text: "📜 HELP 1 • MAIN MENU", callback_data: "help:menu:0" }]);
+  keyboard.push(navigation(current, totalPages, "picker"));
 
-  const buttons = [];
-  const nav = [];
-  if (currentPage > 0) nav.push({ text: "⬅️ BACK", callback_data: `help:page:${currentPage - 1}` });
-  nav.push({ text: "🏠 HOME", callback_data: "help:page:0" });
-  if (currentPage < totalPages - 1) nav.push({ text: "➡️ NEXT", callback_data: `help:page:${currentPage + 1}` });
-  buttons.push(nav);
+  const caption = `╭━━〔 ✨ ${fancyFont("COMMAND SELECT")} 〕━━╮\n` +
+    `🔎 Tap a command name to put it in the chat box.\n` +
+    `📄 PAGE ${current + 1}/${totalPages}  •  TOTAL ${commands.length}\n` +
+    `━━━━━━━━━━━━━━━━━━\n👑 DEV: 𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡`;
 
-  return {
-    text,
-    reply_markup: { inline_keyboard: buttons },
-    page: currentPage
-  };
+  return { caption, reply_markup: { inline_keyboard: keyboard }, page: current };
 }
 
 function buildCommandInfo(command) {
   const aliases = Array.isArray(command.aliases) ? command.aliases.join(", ") : command.aliases;
   const usage = String(command.guide || command.name).replace(/\{pn\}/g, command.name);
-
-  return `╭━━━〔 🧩 ${fancyFont("COMMAND INFO")} 〕━━━╮
-┃ ✦ 𝗡𝗔𝗠𝗘: /${fancyFont(command.name)}
-┃ ✦ 𝗔𝗟𝗜𝗔𝗦𝗘𝗦: ${aliases || "None"}
-┃ ✦ 𝗖𝗔𝗧𝗘𝗚𝗢𝗥𝗬: ${fancyFont(command.category.toUpperCase())}
-┃ ✦ 𝗩𝗘𝗥𝗦𝗜𝗢𝗡: v${command.version}
-┃ ✦ 𝗔𝗨𝗧𝗛𝗢𝗥: ${command.author}
-╰━━━━━━━━━━━━━━━━━━━━━━╯
-
-📌 𝗨𝗦𝗔𝗚𝗘
+  return `╭━━〔 🧩 ${fancyFont("COMMAND INFO")} 〕━━╮
+✦ NAME: /${fancyFont(command.name)}
+✦ ALIASES: ${aliases || "None"}
+✦ CATEGORY: ${fancyFont(command.category.toUpperCase())}
+✦ VERSION: v${command.version}
+✦ AUTHOR: ${command.author}
+━━━━━━━━━━━━━━━━━━
+📌 USAGE
 /${usage}
 
-📝 𝗗𝗘𝗦𝗖𝗥𝗜𝗣𝗧𝗜𝗢𝗡
-${command.description}`;
+📝 DESCRIPTION
+${command.description}`.slice(0, 1024);
 }
 
 async function sendHelp(bot, msg, commands) {
-  const chatId = msg.chat.id;
-  const page = buildPage(commands, 0);
-
-  // Try each GIF in order. A failed or expired URL will not stop the help menu.
+  const page = buildMenu(commands, 0);
   for (const gifUrl of GIF_URLS) {
     try {
-      await bot.sendAnimation(chatId, gifUrl, {
+      return await bot.sendAnimation(msg.chat.id, gifUrl, {
+        caption: page.caption,
+        reply_markup: page.reply_markup,
         reply_to_message_id: msg.message_id
       });
-      break;
     } catch (error) {
       console.warn("[HELP GIF] Could not send:", gifUrl, error.message);
     }
   }
 
-  return bot.sendMessage(chatId, page.text, {
+  // If every remote GIF is unavailable, keep the help menu usable.
+  return bot.sendMessage(msg.chat.id, page.caption, {
     reply_to_message_id: msg.message_id,
     reply_markup: page.reply_markup
   });
@@ -140,12 +150,12 @@ async function sendHelp(bot, msg, commands) {
 module.exports = {
   name: "help",
   aliases: ["commands", "menu"],
-  version: "6.4",
+  version: "6.5",
   author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝗔𝗦𝗔𝗡",
   role: 0,
   category: "system",
   shortDescription: "Show all available commands",
-  longDescription: "Displays commands by category with GIF, pagination and command details",
+  longDescription: "Telegram help menu with GIF caption, clickable command picker and pagination",
   guide: "help [command name]",
 
   execute: async (bot, msg, args = []) => {
@@ -172,9 +182,7 @@ module.exports = {
 
       return bot.sendMessage(msg.chat.id, buildCommandInfo(command), {
         reply_to_message_id: msg.message_id,
-        reply_markup: {
-          inline_keyboard: [[{ text: "⬅️ BACK TO HELP", callback_data: "help:page:0" }]]
-        }
+        reply_markup: { inline_keyboard: [[{ text: "⬅️ BACK TO HELP", callback_data: "help:menu:0" }]] }
       });
     }
 
@@ -182,39 +190,37 @@ module.exports = {
   },
 
   onCallbackQuery: async (bot, query) => {
-    const data = query.data || "";
-    if (!data.startsWith("help:")) return;
-
+    if (!(query.data || "").startsWith("help:")) return;
     if (!query.message) {
       return bot.answerCallbackQuery(query.id, { text: "এই মেনুটি আর পাওয়া যাচ্ছে না।" });
     }
 
     const commands = getCommands(bot);
-    const parts = data.split(":");
+    const [, mode, pageText] = query.data.split(":");
+    const pageNumber = Number(pageText || 0);
 
-    if (parts[1] === "page") {
-      const pageNumber = Number(parts[2]);
-      if (!Number.isInteger(pageNumber) || pageNumber < 0) {
-        return bot.answerCallbackQuery(query.id, { text: "Invalid page" });
-      }
-
-      const page = buildPage(commands, pageNumber);
-      try {
-        await bot.editMessageText(page.text, {
-          chat_id: query.message.chat.id,
-          message_id: query.message.message_id,
-          reply_markup: page.reply_markup
-        });
-        return bot.answerCallbackQuery(query.id);
-      } catch (error) {
-        return bot.answerCallbackQuery(query.id, {
-          text: String(error.message || "").includes("message is not modified")
-            ? "এই পেজটি ইতিমধ্যে খোলা আছে"
-            : "পেজ পরিবর্তন করা যায়নি"
-        });
-      }
+    if (!Number.isInteger(pageNumber) || pageNumber < 0) {
+      return bot.answerCallbackQuery(query.id, { text: "Invalid page" });
     }
 
-    return bot.answerCallbackQuery(query.id);
+    let page;
+    if (mode === "menu") page = buildMenu(commands, pageNumber);
+    else if (mode === "picker") page = buildPicker(commands, pageNumber);
+    else return bot.answerCallbackQuery(query.id);
+
+    try {
+      await bot.editMessageCaption(page.caption, {
+        chat_id: query.message.chat.id,
+        message_id: query.message.message_id,
+        reply_markup: page.reply_markup
+      });
+      return bot.answerCallbackQuery(query.id);
+    } catch (error) {
+      return bot.answerCallbackQuery(query.id, {
+        text: String(error.message || "").includes("message is not modified")
+          ? "এই মেনুটি ইতিমধ্যে খোলা আছে"
+          : "মেনু পরিবর্তন করা যায়নি"
+      });
+    }
   }
 };
