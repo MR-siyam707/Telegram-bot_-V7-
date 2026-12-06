@@ -1,5 +1,5 @@
 const PAGE_SIZE = 7;
-const PICKER_SIZE = 12;
+const PICKER_SIZE = 50;
 
 const GIF_URLS = [
   "https://i.imgur.com/Xw6JTfn.gif",
@@ -91,26 +91,36 @@ function buildPicker(commands, page = 0) {
   const current = Math.min(Math.max(0, page), totalPages - 1);
   const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
 
-  // Native Telegram bot_command entities are highlighted and sent immediately when tapped.
-  const commandLines = visible.map(command => `/${command.name}`);
-
-  const caption = `╭━━━━━━━━━━━━━━━━━━━━╮
+  const header = `╭━━━━━━━━━━━━━━━━━━━━╮
        📋 COMMAND LIST
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-${commandLines.join("\n")}
+`;
+  const footer = `
 
 ━━━━━━━━━━━━━━━━━━━━
 📄 PAGE ${current + 1} / ${totalPages}
 Tap any blue command to send it.
 👑 DEV: SIYAM-HASAN`;
+  const commandLines = [];
+  const entities = [];
+  let caption = header;
 
+  for (const command of visible) {
+    const line = `/${command.name}`;
+    // Telegram entity offsets and lengths use UTF-16 code units.
+    entities.push({ type: "bot_command", offset: caption.length, length: line.length });
+    commandLines.push(line);
+    caption += line + "\\n";
+  }
+
+  caption = caption.slice(0, -1) + footer;
   const keyboard = [
     [{ text: "🏠 MAIN MENU", callback_data: "help:menu:0" }],
     navigation(current, totalPages, "picker")
   ];
 
-  return { caption: caption.slice(0, 1024), reply_markup: { inline_keyboard: keyboard }, page: current };
+  return { caption, caption_entities: entities, entities, reply_markup: { inline_keyboard: keyboard }, page: current };
 }
 
 function buildCommandInfo(command) {
@@ -136,6 +146,7 @@ async function sendHelp(bot, msg, commands) {
     try {
       return await bot.sendAnimation(msg.chat.id, gifUrl, {
         caption: page.caption,
+        caption_entities: page.caption_entities,
         reply_markup: page.reply_markup,
         reply_to_message_id: msg.message_id
       });
@@ -219,8 +230,10 @@ module.exports = {
         reply_markup: page.reply_markup
       };
       if (query.message.animation || query.message.photo || query.message.document) {
+        if (page.caption_entities) editOptions.caption_entities = page.caption_entities;
         await bot.editMessageCaption(page.caption, editOptions);
       } else {
+        if (page.entities) editOptions.entities = page.entities;
         await bot.editMessageText(page.caption, editOptions);
       }
       return bot.answerCallbackQuery(query.id);
