@@ -75,7 +75,7 @@ module.exports = {
       titleGrad.addColorStop(0.5, "#ff00cc");
       titleGrad.addColorStop(1, "#ffe600");
 
-      ctx.font = "black 44px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
+      ctx.font = 'black 44px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
       ctx.fillStyle = titleGrad;
       ctx.shadowColor = "#ff00cc";
       ctx.shadowBlur = 10;
@@ -108,7 +108,7 @@ module.exports = {
         ctx.fill();
         ctx.stroke();
 
-        ctx.font = "bold 26px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
+        ctx.font = 'bold 26px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
         ctx.fillStyle = item.color;
         ctx.fillText(item.label, 80, y + 33);
         y += 58;
@@ -118,7 +118,7 @@ module.exports = {
       footerGrad.addColorStop(0, "#00ffcc");
       footerGrad.addColorStop(1, "#ff007f");
 
-      ctx.font = "bold 28px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", sans-serif";
+      ctx.font = 'bold 28px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
       ctx.fillStyle = footerGrad;
       ctx.fillText("⚡ POWERED BY SIYAM HASAN", 60, 510);
 
