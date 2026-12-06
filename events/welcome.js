@@ -7,10 +7,9 @@ try { GIFEncoder = require("gifencoder"); } catch (error) {
   console.error("[WELCOME] gifencoder is not installed. Run npm install.");
 }
 
-const DATA_DIR = path.join(__dirname, "..", "data");
 const CACHE_DIR = path.join(__dirname, "..", "cache");
-const WIDTH = 960;
-const HEIGHT = 540;
+const WIDTH = 1280;
+const HEIGHT = 720;
 
 const palettes = [
   { a: "#00eaff", b: "#8b5cff", c: "#ff39c8", bg: "#080d22" },
@@ -38,9 +37,14 @@ async function getPhoto(bot, userId, isChat = false) {
     }
     if (!fileId) return null;
     const url = await bot.getFileLink(fileId);
-    const response = await axios.get(url, { responseType: "arraybuffer", timeout: 12000 });
+    const response = await axios.get(url, {
+      responseType: "arraybuffer",
+      timeout: 15000,
+      maxContentLength: 15 * 1024 * 1024
+    });
     return await Canvas.loadImage(Buffer.from(response.data));
-  } catch (_) {
+  } catch (error) {
+    console.error("[WELCOME PHOTO ERROR]:", error.message);
     return null;
   }
 }
@@ -55,18 +59,18 @@ function roundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawAvatar(ctx, image, x, y, radius, palette, phase, seed) {
+function drawAvatar(ctx, image, x, y, radius, palette, phase, seed, fallbackText) {
   ctx.save();
-  const pulse = Math.sin(phase * 0.35 + seed) * 5;
-  const ringRadius = radius + 12 + pulse;
+  const pulse = Math.sin(phase * 0.48 + seed) * 9;
+  const ringRadius = radius + 15 + pulse;
   const gradient = ctx.createLinearGradient(x - ringRadius, y - ringRadius, x + ringRadius, y + ringRadius);
   gradient.addColorStop(0, palette.a);
   gradient.addColorStop(0.5, palette.b);
   gradient.addColorStop(1, palette.c);
   ctx.shadowColor = palette.a;
-  ctx.shadowBlur = 22 + Math.abs(pulse) * 2;
+  ctx.shadowBlur = 30 + Math.abs(pulse) * 2;
   ctx.strokeStyle = gradient;
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 12;
   ctx.beginPath();
   ctx.arc(x, y, ringRadius, 0, Math.PI * 2);
   ctx.stroke();
@@ -85,27 +89,27 @@ function drawAvatar(ctx, image, x, y, radius, palette, phase, seed) {
     ctx.fillStyle = "#17223d";
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 64px sans-serif";
+    ctx.font = "bold 76px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("?", x, y);
+    ctx.fillText((fallbackText || "?").trim().charAt(0).toUpperCase(), x, y);
   }
   ctx.restore();
 
-  ctx.strokeStyle = "rgba(255,255,255,.95)";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(255,255,255,.98)";
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(x, y, radius + 1, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Animated soundwave bars around each profile ring.
-  ctx.strokeStyle = palette.c;
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 48; i++) {
-    const angle = (Math.PI * 2 * i) / 48 + phase * 0.035;
-    const wave = 7 + Math.abs(Math.sin(i * 1.7 + phase * 0.22 + seed)) * 15;
-    const inner = radius + 22 + pulse;
+  // Stronger animated soundwave bars for a clearly moving neon ring.
+  for (let i = 0; i < 64; i++) {
+    const angle = (Math.PI * 2 * i) / 64 + phase * 0.075;
+    const wave = 8 + Math.abs(Math.sin(i * 1.7 + phase * 0.52 + seed)) * 30;
+    const inner = radius + 27 + pulse;
     const outer = inner + wave;
+    ctx.strokeStyle = i % 2 === 0 ? palette.a : palette.c;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(x + Math.cos(angle) * inner, y + Math.sin(angle) * inner);
     ctx.lineTo(x + Math.cos(angle) * outer, y + Math.sin(angle) * outer);
@@ -114,17 +118,59 @@ function drawAvatar(ctx, image, x, y, radius, palette, phase, seed) {
   ctx.restore();
 }
 
-function fitText(ctx, text, maxWidth, startSize, fontFace = "sans-serif") {
+function fitText(ctx, text, maxWidth, startSize, minSize = 20) {
   let size = startSize;
-  do {
-    ctx.font = `bold ${size}px ${fontFace}`;
+  while (size > minSize) {
+    ctx.font = "bold " + size + "px sans-serif";
     if (ctx.measureText(text).width <= maxWidth) break;
-    size -= 2;
-  } while (size > 18);
+    size -= 1;
+  }
   return size;
 }
 
-function drawFrame(ctx, frame, palette, addedBy, newcomer, groupName, memberNo, photos) {
+function drawName(ctx, name, x, y, palette, maxWidth = 300) {
+  const clean = String(name || "Unknown").replace(/\s+/g, " ").trim();
+  const words = clean.split(" ");
+  const lines = [];
+  let line = "";
+
+  ctx.font = "bold 31px sans-serif";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width <= maxWidth || !line) {
+      line = test;
+    } else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+
+  if (lines.length > 2) {
+    lines.length = 2;
+    let last = lines[1];
+    while (last.length > 3 && ctx.measureText(last + "…").width > maxWidth) last = last.slice(0, -1);
+    lines[1] = last + "…";
+  }
+
+  const startY = y - ((lines.length - 1) * 19);
+  lines.forEach((part, index) => {
+    const size = fitText(ctx, part, maxWidth, 31, 21);
+    ctx.font = "bold " + size + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = palette.a;
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,0,0,.9)";
+    ctx.strokeText(part, x, startY + index * 38, maxWidth);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(part, x, startY + index * 38, maxWidth);
+  });
+  ctx.shadowBlur = 0;
+}
+
+function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
   const t = frame;
   const bg = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
   bg.addColorStop(0, palette.bg);
@@ -133,110 +179,120 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, groupName, memberNo, 
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Moving neon ambience.
-  for (let i = 0; i < 9; i++) {
-    const x = (i * 137 + t * 9) % WIDTH;
-    const y = 35 + (i % 3) * 190;
-    const glow = ctx.createRadialGradient(x, y, 2, x, y, 115);
+  for (let i = 0; i < 12; i++) {
+    const x = (i * 137 + t * 13) % WIDTH;
+    const y = 40 + (i % 4) * 175;
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 145);
     glow.addColorStop(0, palette.b + "55");
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 115, y - 115, 230, 230);
+    ctx.fillRect(x - 145, y - 145, 290, 290);
   }
 
   ctx.save();
   ctx.shadowColor = palette.a;
-  ctx.shadowBlur = 25;
+  ctx.shadowBlur = 32;
   const border = ctx.createLinearGradient(20, 20, WIDTH - 20, HEIGHT - 20);
   border.addColorStop(0, palette.a);
-  border.addColorStop(0.5, "#f8fbff");
+  border.addColorStop(0.5, "#ffffff");
   border.addColorStop(1, palette.c);
   ctx.strokeStyle = border;
-  ctx.lineWidth = 13;
-  roundedRect(ctx, 15, 15, WIDTH - 30, HEIGHT - 30, 32);
+  ctx.lineWidth = 17;
+  roundedRect(ctx, 18, 18, WIDTH - 36, HEIGHT - 36, 42);
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = "rgba(255,255,255,.72)";
-  ctx.lineWidth = 2;
-  roundedRect(ctx, 31, 31, WIDTH - 62, HEIGHT - 62, 24);
+  ctx.strokeStyle = "rgba(255,255,255,.8)";
+  ctx.lineWidth = 3;
+  roundedRect(ctx, 40, 40, WIDTH - 80, HEIGHT - 80, 30);
   ctx.stroke();
   ctx.restore();
 
-  drawAvatar(ctx, photos.addedBy, 190, 175, 68, palette, t, 0.2);
-  drawAvatar(ctx, photos.group, 480, 175, 68, palette, t, 1.8);
-  drawAvatar(ctx, photos.newcomer, 770, 175, 68, palette, t, 3.4);
+  const avatarY = 190;
+  const avatarRadius = 82;
+  drawAvatar(ctx, photos.addedBy, 245, avatarY, avatarRadius, palette, t, 0.2, addedBy);
+  drawAvatar(ctx, photos.group, 640, avatarY, avatarRadius, palette, t, 1.8, "G");
+  drawAvatar(ctx, photos.newcomer, 1035, avatarY, avatarRadius, palette, t, 3.4, newcomer);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = palette.b;
   ctx.shadowBlur = 18;
-  ctx.font = "bold 23px sans-serif";
-  ctx.fillText("＋", 335, 175);
-  ctx.fillText("＋", 625, 175);
+  ctx.font = "bold 35px sans-serif";
+  ctx.fillText("＋", 442, avatarY);
+  ctx.fillText("＋", 838, avatarY);
   ctx.shadowBlur = 0;
 
-  const titleSize = fitText(ctx, "WELCOME", 700, 92, "sans-serif");
-  ctx.font = `900 ${titleSize}px sans-serif`;
+  // Names are placed in a dedicated area below the photo rings.
+  drawName(ctx, addedBy, 245, 355, palette, 330);
+  ctx.font = "bold 30px sans-serif";
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.shadowColor = palette.b;
+  ctx.shadowBlur = 12;
+  ctx.fillText("GROUP", 640, 355);
+  ctx.shadowBlur = 0;
+  drawName(ctx, newcomer, 1035, 355, palette, 330);
+
+  const titleSize = fitText(ctx, "WELCOME", 850, 112, 72);
+  ctx.font = "900 " + titleSize + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   ctx.shadowColor = palette.a;
-  ctx.shadowBlur = 25;
-  ctx.lineWidth = 3;
+  ctx.shadowBlur = 30;
+  ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffffff";
-  ctx.strokeText("WELCOME", WIDTH / 2, 325);
-  const titleGradient = ctx.createLinearGradient(180, 280, 780, 365);
+  ctx.strokeText("WELCOME", WIDTH / 2, 475);
+  const titleGradient = ctx.createLinearGradient(230, 415, 1050, 525);
   titleGradient.addColorStop(0, "#ffffff");
   titleGradient.addColorStop(0.45, palette.a);
   titleGradient.addColorStop(1, palette.c);
   ctx.fillStyle = titleGradient;
-  ctx.fillText("WELCOME", WIDTH / 2, 325);
+  ctx.fillText("WELCOME", WIDTH / 2, 475);
   ctx.shadowBlur = 0;
 
-  ctx.font = "bold 23px sans-serif";
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText(addedBy, 190, 270);
-  ctx.fillText("GROUP", 480, 270);
-  ctx.fillText(newcomer, 770, 270);
-
-  ctx.fillStyle = "rgba(3,8,22,.88)";
+  // The card intentionally does not print the group name.
+  ctx.fillStyle = "rgba(3,8,22,.92)";
   ctx.strokeStyle = palette.b;
-  ctx.lineWidth = 3;
-  roundedRect(ctx, 105, 390, 750, 105, 22);
+  ctx.lineWidth = 4;
+  roundedRect(ctx, 135, 555, 1010, 115, 24);
   ctx.fill();
   ctx.stroke();
 
-  ctx.font = "bold 21px sans-serif";
-  ctx.fillStyle = palette.a;
-  ctx.fillText(`GROUP  •  ${groupName}`, WIDTH / 2, 420);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 27px sans-serif";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillText(`ADDED BY  •  ${addedBy}`, WIDTH / 2, 452);
-  ctx.fillStyle = palette.c;
-  ctx.fillText(`NEW MEMBER  •  ${newcomer}   |   MEMBER #${memberNo}`, WIDTH / 2, 482);
+  ctx.fillText("ADDED BY  •  " + addedBy, WIDTH / 2, 592, 950);
+  ctx.fillStyle = palette.a;
+  ctx.font = "bold 25px sans-serif";
+  ctx.fillText("NEW MEMBER  •  " + newcomer + "   |   MEMBER #" + memberNo, WIDTH / 2, 635, 950);
 }
 
 async function createWelcomeGif(data) {
   fs.ensureDirSync(CACHE_DIR);
-  const filePath = path.join(CACHE_DIR, `welcome_${data.chatId}_${Date.now()}.gif`);
+  const filePath = path.join(CACHE_DIR, "welcome_" + data.chatId + "_" + Date.now() + ".gif");
+  if (!GIFEncoder) throw new Error("gifencoder dependency missing; run npm install");
+
   const canvas = Canvas.createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext("2d");
-  if (!GIFEncoder) throw new Error("gifencoder dependency missing; run npm install");
   const encoder = new GIFEncoder(WIDTH, HEIGHT);
   const output = fs.createWriteStream(filePath);
   encoder.createReadStream().pipe(output);
   encoder.start();
   encoder.setRepeat(0);
-  encoder.setDelay(90);
-  encoder.setQuality(10);
+  encoder.setDelay(75);
+  encoder.setQuality(1);
 
-  for (let frame = 0; frame < 32; frame++) {
-    drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.groupName, data.memberNo, data.photos);
+  for (let frame = 0; frame < 36; frame++) {
+    drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
     encoder.addFrame(ctx);
   }
   encoder.finish();
 
   await new Promise((resolve, reject) => {
-    output.on("finish", resolve);
-    output.on("error", reject);
+    output.once("finish", resolve);
+    output.once("error", reject);
   });
   return filePath;
 }
@@ -247,6 +303,7 @@ async function sendWelcome(bot, msg, member) {
   const newcomer = member;
   let memberNo = 0;
   try { memberNo = await bot.getChatMemberCount(chatId); } catch (_) {}
+
   const [addedByPhoto, groupPhoto, newcomerPhoto] = await Promise.all([
     actor ? getPhoto(bot, actor.id) : Promise.resolve(null),
     getPhoto(bot, chatId, true),
@@ -258,34 +315,32 @@ async function sendWelcome(bot, msg, member) {
   const groupName = msg.chat.title || "Our Group";
   const palette = palettes[Math.floor(Math.random() * palettes.length)];
   const filePath = await createWelcomeGif({
-    chatId, addedBy, newcomer: newName, groupName,
-    memberNo: memberNo || "—", palette,
+    chatId,
+    addedBy,
+    newcomer: newName,
+    memberNo: memberNo || "—",
+    palette,
     photos: { addedBy: addedByPhoto, group: groupPhoto, newcomer: newcomerPhoto }
   });
 
-  const caption = `🎉 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐎𝐔𝐑 𝐆𝐑𝐎𝐔𝐏 🎉
-
-🌸 নতুন একজন সদস্য আমাদের পরিবারের সাথে যুক্ত হয়েছে!
-
-👤 𝐍𝐄𝐖 𝐌𝐄𝐌𝐁𝐄𝐑: ${newName}
-➕ 𝐀𝐃𝐃𝐄𝐃 𝐁𝐘: ${addedBy}
-👥 𝐆𝐑𝐎𝐔𝐏: ${groupName}
-🔢 𝐌𝐄𝐌𝐁𝐄𝐑 𝐍𝐎: ${memberNo || "—"}
-
-━━━━━━━━━━━━━━━
-💖 তোমাকে আমাদের ছোট্ট পরিবারে স্বাগতম!
-✨ সবার সাথে ভালো ব্যবহার করবে এবং গ্রুপের নিয়ম মেনে চলবে।
-🦋 𝐄𝐍𝐉𝐎𝐘 𝐘𝐎𝐔𝐑 𝐒𝐓𝐀𝐘!
-━━━━━━━━━━━━━━━
-👑 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐍𝐈𝐉𝐇𝐔𝐌 𝐁𝐎𝐓`;
+  const caption = "🎉 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐎𝐔𝐑 𝐆𝐑𝐎𝐔𝐏 🎉\n\n" +
+    "🌸 নতুন একজন সদস্য আমাদের পরিবারের সাথে যুক্ত হয়েছে!\n\n" +
+    "👤 𝐍𝐄𝐖 𝐌𝐄𝐌𝐁𝐄𝐑: " + newName + "\n" +
+    "➕ 𝐀𝐃𝐃𝐄𝐃 𝐁𝐘: " + addedBy + "\n" +
+    "👥 𝐆𝐑𝐎𝐔𝐏: " + groupName + "\n" +
+    "🔢 𝐌𝐄𝐌𝐁𝐄𝐑 𝐍𝐎: " + (memberNo || "—") + "\n\n" +
+    "━━━━━━━━━━━━━━━\n" +
+    "💖 তোমাকে আমাদের ছোট্ট পরিবারে স্বাগতম!\n" +
+    "✨ সবার সাথে ভালো ব্যবহার করবে এবং গ্রুপের নিয়ম মেনে চলবে।\n" +
+    "🦋 𝐄𝐍𝐉𝐎𝐘 𝐘𝐎𝐔𝐑 𝐒𝐓𝐀𝐘!\n" +
+    "━━━━━━━━━━━━━━━\n" +
+    "👑 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐍𝐈𝐉𝐇𝐔𝐌 𝐁𝐎𝐓";
 
   try {
-    if (filePath) {
-      await bot.sendAnimation(chatId, filePath, {
-        caption,
-        reply_to_message_id: msg.message_id
-      });
-    }
+    await bot.sendAnimation(chatId, filePath, {
+      caption,
+      reply_to_message_id: msg.message_id
+    });
   } finally {
     try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
   }
@@ -302,7 +357,7 @@ module.exports = function (bot) {
       } catch (error) {
         console.error("[WELCOME ERROR]:", error.message);
         try {
-          await bot.sendMessage(msg.chat.id, `🎉 Welcome ${displayName(member)}! গ্রুপে স্বাগতম।`, {
+          await bot.sendMessage(msg.chat.id, "🎉 Welcome " + displayName(member) + "! গ্রুপে স্বাগতম।", {
             reply_to_message_id: msg.message_id
           });
         } catch (_) {}
