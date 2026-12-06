@@ -4,7 +4,7 @@ module.exports = {
   name: "pp",
   aliases: ["profile", "avatar"],
   version: "1.0.1",
-  author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍",
+  author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍✅",
   role: 0,
   category: "utility",
   shortDescription: "Shows profile picture",
