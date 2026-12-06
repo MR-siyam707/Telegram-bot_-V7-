@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 require('./utils/canvasFonts');
 const config = require('./config');
+const showStartupBanner = require('./utils/startupBanner');
 const userStore = require('./utils/userStore');
 
 global.activeReplies = new Map();
@@ -208,6 +209,7 @@ function loadAllModules() {
 }
 
 loadAllModules();
+showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size });
 
 function getUserRole(userId) {
     const idStr = String(userId);
