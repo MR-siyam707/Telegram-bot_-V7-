@@ -23,7 +23,8 @@ module.exports = {
         month: "numeric",
         day: "numeric",
         weekday: "long",
-        hour: "numeric",
+        hour: "2-digit",
+        hourCycle: "h12",
         minute: "2-digit",
         second: "2-digit",
         hour12: true
@@ -34,7 +35,7 @@ module.exports = {
       const month = Number(get("month")) - 1;
       const date = Number(get("day"));
       const dayName = get("weekday").toUpperCase();
-      const timeStr = `${get("hour").padStart(2, "0")}:${get("minute")}:${get("second")} ${get("dayPeriod")}`;
+      const timeStr = `${get("hour")}:${get("minute")}:${get("second")} ${get("dayPeriod")}`;
       const monthName = [
         "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
         "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
@@ -67,7 +68,6 @@ module.exports = {
       await bot.sendMessage(msg.chat.id, "❌ Error!", {
         reply_to_message_id: msg.message_id
       });
-    } finally {
     }
   }
 };
@@ -87,8 +87,12 @@ async function generateUpCard(data) {
 
   ctx.shadowColor = "rgba(255, 0, 128, 0.4)";
   ctx.shadowBlur = 50;
-  drawHeart3D(ctx, width / 2 - 180, height / 2 - 80, 120);
-  drawHeart3D(ctx, width / 2 + 180, height / 2 - 80, 120);
+  // Move decorative hearts away from the calendar grid.
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  drawHeart3D(ctx, 105, 565, 30);
+  drawHeart3D(ctx, 745, 565, 30);
+  ctx.restore();
   ctx.shadowColor = "transparent";
 
   ctx.strokeStyle = "rgba(0, 255, 204, 0.15)";
@@ -120,9 +124,9 @@ async function generateUpCard(data) {
   if (data.avatarBuffer) {
     try {
       const avatar = await loadImage(data.avatarBuffer);
-      const avX = 120;
-      const avY = 160;
-      const avR = 45;
+      const avX = 112;
+      const avY = 170;
+      const avR = 42;
 
       ctx.save();
       ctx.lineWidth = 4;
@@ -151,31 +155,31 @@ async function generateUpCard(data) {
     }
   }
 
-  ctx.font = '900 68px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+  ctx.font = '700 46px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.shadowColor = "#00ffff";
   ctx.shadowBlur = 30;
-  ctx.fillText(data.timeStr, width / 2 + 60, 160);
+  ctx.fillText(data.timeStr, 500, 170, 570);
 
-  ctx.font = '900 60px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+  ctx.font = '700 54px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ff007f";
   ctx.shadowColor = "#ff007f";
   ctx.shadowBlur = 30;
-  ctx.fillText(data.dayName, width / 2, 250);
+  ctx.fillText(data.dayName, width / 2, 260, 650);
 
-  ctx.font = '900 42px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+  ctx.font = '700 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "#000000";
   ctx.shadowBlur = 10;
-  ctx.fillText(`${data.date} ${data.monthName} ${data.year}`, width / 2, 320);
+  ctx.fillText(`${data.date} ${data.monthName} ${data.year}`, width / 2, 330, 650);
 
   ctx.font = '900 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   const weekDays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-  const headerY = 390;
-  const cellWidth = 95;
-  const startX = (width - 7 * cellWidth) / 2 + 47.5;
+  const headerY = 405;
+  const cellWidth = 92;
+  const startX = (width - 7 * cellWidth) / 2 + cellWidth / 2;
 
   weekDays.forEach((d, i) => {
     const x = startX + i * cellWidth;
@@ -188,8 +192,8 @@ async function generateUpCard(data) {
 
   const firstDay = new Date(data.year, data.month, 1).getDay();
   const daysInMonth = new Date(data.year, data.month + 1, 0).getDate();
-  const gridStartY = 460;
-  const rowHeight = 70;
+  const gridStartY = 475;
+  const rowHeight = 58;
   let dayCount = 1;
 
   for (let row = 0; row < 6; row++) {
@@ -210,12 +214,12 @@ async function generateUpCard(data) {
         ctx.fill();
 
         ctx.fillStyle = "#000000";
-        ctx.font = '900 46px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+        ctx.font = '700 40px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
         ctx.shadowBlur = 0;
         ctx.fillText(dayCount, x, y);
       } else {
         ctx.fillStyle = "#ffffff";
-        ctx.font = '900 40px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+        ctx.font = '700 36px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
         ctx.shadowColor = "#000000";
         ctx.shadowBlur = 8;
         ctx.fillText(dayCount, x, y);
@@ -225,7 +229,7 @@ async function generateUpCard(data) {
     if (dayCount > daysInMonth) break;
   }
 
-  ctx.font = '900 55px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
+  ctx.font = '700 48px "Noto Sans Bengali", "Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji", sans-serif';
   ctx.fillStyle = "#00ffff";
   ctx.shadowColor = "#00ffff";
   ctx.shadowBlur = 25;
