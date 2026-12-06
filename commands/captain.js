@@ -210,28 +210,32 @@ async function downloadVideo(index) {
     `captain_${Date.now()}_${process.pid}_${Math.random().toString(36).slice(2)}.mp4`
   );
 
-  const response = await axios.get(links[index], {
-    method: "GET",
-    responseType: "stream",
-    timeout: 60000,
-    maxContentLength: MAX_VIDEO_SIZE,
-    maxBodyLength: MAX_VIDEO_SIZE,
-    maxRedirects: 5
-  });
+  try {
+    const response = await axios.get(links[index], {
+      method: "GET",
+      responseType: "stream",
+      timeout: 60000,
+      maxContentLength: MAX_VIDEO_SIZE,
+      maxBodyLength: MAX_VIDEO_SIZE,
+      maxRedirects: 5
+    });
 
-  const contentType = String(response.headers["content-type"] || "").toLowerCase();
-  if (contentType.includes("text/html")) {
-    response.data.destroy();
-    throw new Error("Google Drive ভিডিওর বদলে HTML পেজ পাঠিয়েছে; লিংকটি public/direct কিনা যাচাই করুন।");
-  }
+    const contentType = String(response.headers["content-type"] || "").toLowerCase();
+    if (contentType.includes("text/html")) {
+      response.data.destroy();
+      throw new Error("Google Drive ভিডিওর বদলে HTML পেজ পাঠিয়েছে; লিংকটি public/direct কিনা যাচাই করুন।");
+    }
 
-  await pipeline(response.data, fs.createWriteStream(filePath));
-  const stat = await fs.stat(filePath);
-  if (!stat.size || stat.size > MAX_VIDEO_SIZE) {
-    await fs.remove(filePath);
-    throw new Error("ভিডিওটি খালি অথবা Telegram-এর ৪৯ MB সীমার বেশি।");
+    await pipeline(response.data, fs.createWriteStream(filePath));
+    const stat = await fs.stat(filePath);
+    if (!stat.size || stat.size > MAX_VIDEO_SIZE) {
+      throw new Error("ভিডিওটি খালি অথবা Telegram-এর ৪৯ MB সীমার বেশি।");
+    }
+    return filePath;
+  } catch (error) {
+    await fs.remove(filePath).catch(() => {});
+    throw error;
   }
-  return filePath;
 }
 
 function makeCaption(index) {
