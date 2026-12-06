@@ -16,7 +16,8 @@ module.exports = {
     },
 
     execute: async (bot, msg) => {
-        if (!msg || !msg.chat || msg.chat.type !== 'private') {
+        if (!msg || !msg.chat) return;
+        if (msg.chat.type !== 'private') {
             return bot.sendMessage(msg.chat.id, '⛔ নিরাপত্তার জন্য /allout শুধু বটের ইনবক্সে চালাতে হবে।');
         }
         if (!msg.from || String(msg.from.id) !== String(config.ownerID)) {
