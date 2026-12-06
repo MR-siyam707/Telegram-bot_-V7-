@@ -61,9 +61,13 @@ function rememberGroup(chat, groups) {
   if (!isGroup(chat)) return false;
   const id = String(chat.id);
   const previous = groups[id] || {};
+  const title = chat.title || previous.title || "Telegram Group";
+  if (previous.id === chat.id && previous.title === title && previous.type === chat.type) {
+    return false;
+  }
   groups[id] = {
     id: chat.id,
-    title: chat.title || previous.title || "Telegram Group",
+    title,
     type: chat.type,
     updatedAt: Date.now()
   };
