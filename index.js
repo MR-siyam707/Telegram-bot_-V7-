@@ -8,12 +8,16 @@ const userStore = require('./utils/userStore');
 global.activeReplies = new Map();
 global.telegramPendingChats = [];
 
+// Fatal process errors must exit so runner.js can restart a clean process.
+// Continuing after an uncaught exception can leave the bot in a corrupted state.
 process.on('uncaughtException', (err) => {
-    console.error('Crash Prevented:', err.message);
+    console.error('[FATAL] Uncaught exception; requesting clean restart:', err);
+    process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
-    console.error('Crash Prevented:', reason);
+    console.error('[FATAL] Unhandled rejection; requesting clean restart:', reason);
+    process.exit(1);
 });
 
 const token = config.botToken;
