@@ -111,7 +111,29 @@ bot.on('message', async (msg) => {
         const userRole = getUserRole(userId);
         if (msg.from) userStore.trackUser(msg.from);
         if (userStore.get(userId)?.banned?.status === true && userRole < 2) return;
-        const currentPrefix = config.prefix !== undefined ? config.prefix : '/';
+        const prefixDataDir = path.join(__dirname, 'data');
+        const globalPrefixFile = path.join(prefixDataDir, 'global-prefix.json');
+        const groupPrefixFile = path.join(prefixDataDir, 'group-prefixes.json');
+        let systemPrefix = config.prefix !== undefined ? config.prefix : '/';
+        try {
+            if (fs.existsSync(globalPrefixFile)) {
+                const saved = JSON.parse(fs.readFileSync(globalPrefixFile, 'utf8'));
+                if (saved.prefix !== undefined) systemPrefix = saved.prefix;
+            }
+        } catch (error) {
+            console.error('[Prefix Load Error]:', error.message);
+        }
+        let currentPrefix = systemPrefix;
+        if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
+            try {
+                if (fs.existsSync(groupPrefixFile)) {
+                    const groupPrefixes = JSON.parse(fs.readFileSync(groupPrefixFile, 'utf8'));
+                    if (groupPrefixes[String(chatId)]) currentPrefix = groupPrefixes[String(chatId)];
+                }
+            } catch (error) {
+                console.error('[Group Prefix Load Error]:', error.message);
+            }
+        }
 
         for (const command of commands.values()) {
             if (typeof command.onChat === 'function') {
