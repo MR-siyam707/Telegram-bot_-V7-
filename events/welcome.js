@@ -274,30 +274,39 @@ function drawFrame(ctx, frame, palette, addedBy, newcomer, memberNo, photos) {
 
 async function createWelcomeGif(data) {
   fs.ensureDirSync(CACHE_DIR);
-  const filePath = path.join(CACHE_DIR, "welcome_" + data.chatId + "_" + Date.now() + ".gif");
   if (!GIFEncoder) throw new Error("gifencoder dependency missing; run npm install");
 
+  const filePath = path.join(CACHE_DIR, "welcome_" + data.chatId + "_" + Date.now() + ".gif");
   const canvas = Canvas.createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext("2d");
   const encoder = new GIFEncoder(WIDTH, HEIGHT);
   const output = fs.createWriteStream(filePath);
+  const outputFinished = new Promise((resolve, reject) => {
+    output.once("finish", resolve);
+    output.once("error", reject);
+  });
+
   encoder.createReadStream().pipe(output);
   encoder.start();
   encoder.setRepeat(0);
   encoder.setDelay(75);
   encoder.setQuality(1);
 
-  for (let frame = 0; frame < 36; frame++) {
-    drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
-    encoder.addFrame(ctx);
+  try {
+    for (let frame = 0; frame < 36; frame++) {
+      drawFrame(ctx, frame, data.palette, data.addedBy, data.newcomer, data.memberNo, data.photos);
+      encoder.addFrame(ctx);
+    }
+    encoder.finish();
+    await outputFinished;
+    const stat = await fs.stat(filePath);
+    if (!stat.size) throw new Error("Generated welcome GIF is empty");
+    return filePath;
+  } catch (error) {
+    try { encoder.finish(); } catch (_) {}
+    try { if (fs.existsSync(filePath)) await fs.unlink(filePath); } catch (_) {}
+    throw error;
   }
-  encoder.finish();
-
-  await new Promise((resolve, reject) => {
-    output.once("finish", resolve);
-    output.once("error", reject);
-  });
-  return filePath;
 }
 
 async function createWelcomeImage(data) {
@@ -353,24 +362,33 @@ async function sendWelcome(bot, msg, members) {
     "━━━━━━━━━━━━━━━\\n" +
     "👑 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐍𝐈𝐉𝐇𝐔𝐌 𝐁𝐎𝐓";
 
-  const filePath = isBatch
-    ? await createWelcomeImage(fileData)
-    : await createWelcomeGif(fileData);
-
+  let filePath = null;
   try {
     if (isBatch) {
+      filePath = await createWelcomeImage(fileData);
       await bot.sendPhoto(chatId, filePath, {
         caption,
         reply_to_message_id: msg.message_id
       });
     } else {
-      await bot.sendAnimation(chatId, filePath, {
-        caption,
-        reply_to_message_id: msg.message_id
-      });
+      try {
+        filePath = await createWelcomeGif(fileData);
+        await bot.sendAnimation(chatId, filePath, {
+          caption,
+          reply_to_message_id: msg.message_id
+        });
+      } catch (gifError) {
+        console.error("[WELCOME GIF ERROR]:", gifError.message);
+        try { if (filePath && fs.existsSync(filePath)) await fs.unlink(filePath); } catch (_) {}
+        filePath = await createWelcomeImage(fileData);
+        await bot.sendPhoto(chatId, filePath, {
+          caption,
+          reply_to_message_id: msg.message_id
+        });
+      }
     }
   } finally {
-    try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
+    try { if (filePath && fs.existsSync(filePath)) await fs.unlink(filePath); } catch (_) {}
   }
 }
 
