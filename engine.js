@@ -293,7 +293,8 @@ bot.on('message', async (msg) => {
         const text = msg.text ? msg.text.trim() : (msg.caption ? msg.caption.trim() : '');
         const chatId = msg.chat.id;
         if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
-            require('./utils/groupRegistry').remember(msg.chat);
+            try { require('./utils/groupRegistry').remember(msg.chat); }
+            catch (registryError) { console.error('[GROUP REGISTRY ERROR]:', registryError.message); }
         }
         const userId = msg.from ? String(msg.from.id) : "0";
         const userRole = getUserRole(userId);
