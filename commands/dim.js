@@ -1,4 +1,5 @@
 const axios = require("axios");
+require("../utils/canvasFonts");
 const { createCanvas, loadImage } = require("canvas");
 const fs = require("fs-extra");
 const path = require("path");
