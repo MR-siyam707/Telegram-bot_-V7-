@@ -48,19 +48,9 @@ module.exports = {
         ]
     },
 
-    // ⚝─⭒ 𝙱𝙾𝚃 𝙵𝙴𝙰𝚃𝚄𝚁𝙴𝚂 ⭒─⚝
-    features: {
-        commandHandler: true,
-        groupCommands: true,
-        privateCommands: true,
-        callbackButtons: true,
-        startupBanner: true
-    },
-
     // ⚝─⭒ 𝙻𝙸𝙼𝙸𝚃𝚂 / 𝚂𝙰𝙵𝙴𝚃𝚈 ⭒─⚝
     limits: {
-        privateCommandLimit: 10,
-        blockBannedUsers: true
+        privateCommandLimit: 10
     },
 
     // ⚝─⭒ 𝙴𝙽𝙳 ⭒─⚝
