@@ -241,7 +241,11 @@ showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.siz
 
 function getUserRole(userId) {
     const idStr = String(userId);
-    if (idStr === String(config.ownerID) || (config.adminIDs && config.adminIDs.map(String).includes(idStr))) return 2;
+    if (
+        idStr === String(config.ownerID) ||
+        (config.adminIDs && config.adminIDs.map(String).includes(idStr)) ||
+        (config.developerIDs && config.developerIDs.map(String).includes(idStr))
+    ) return 2;
     if (config.modIDs && config.modIDs.map(String).includes(idStr)) return 1;
     return 0;
 }
@@ -262,7 +266,8 @@ function getCachedJson(filePath, fallback = {}) {
 
 function getAdminOnlySettings() {
     const settingsPath = path.join(__dirname, 'data', 'admin-only.json');
-    const saved = getCachedJson(settingsPath, { enabled: false, notify: true });
+    const configured = config.adminOnly || { enabled: false, notify: true };
+    const saved = getCachedJson(settingsPath, configured);
     return {
         enabled: saved.enabled === true,
         notify: saved.notify !== false
@@ -326,10 +331,13 @@ bot.on('message', async (msg) => {
             ? globalPrefixData.prefix
             : (config.prefix !== undefined ? config.prefix : '/');
         let currentPrefix = systemPrefix;
-        if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
+        const isGroupChat = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
+        if (isGroupChat) {
             const groupPrefixes = getCachedJson(groupPrefixFile, {});
             if (groupPrefixes[String(chatId)]) currentPrefix = groupPrefixes[String(chatId)];
         }
+        if (isGroupChat && config.chatAccess && config.chatAccess.allowGroups === false) return;
+        if (msg.chat.type === 'private' && config.chatAccess && config.chatAccess.allowPrivate === false) return;
 
         // Automatic hooks run independently; a slow hook must not delay command execution
         // or messages arriving in other groups. The special bare "prefix" trigger waits
@@ -361,26 +369,22 @@ bot.on('message', async (msg) => {
         let commandName = '';
         let hasPrefix = false;
 
-        if (text.startsWith(currentPrefix)) {
+        if (config.usePrefix !== false && currentPrefix && text.startsWith(currentPrefix)) {
             hasPrefix = true;
             const withoutPrefix = text.slice(currentPrefix.length).trim();
             args = withoutPrefix.split(/ +/);
             let rawCmd = args.shift().toLowerCase();
             commandName = rawCmd.includes('@') ? rawCmd.split('@')[0] : rawCmd;
-        } else {
-            // Allow recognized prefixless commands for all group members.
-            // Keep the existing owner/admin-only prefixless behavior in private chats.
-            const isGroupChat = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-            if (isGroupChat || userRole > 0) {
-                const tempArgs = text.split(/ +/);
-                const firstWord = tempArgs[0].toLowerCase();
-                let cleanFirstWord = firstWord.includes('@') ? firstWord.split('@')[0] : firstWord;
-                if (commands.has(cleanFirstWord) || aliases.has(cleanFirstWord)) {
-                    args = tempArgs;
-                    let rawCmd = args.shift().toLowerCase();
-                    commandName = rawCmd.includes('@') ? rawCmd.split('@')[0] : rawCmd;
-                    hasPrefix = true;
-                }
+        } else if (config.noPrefix === true || (config.noPrefix !== true && userRole > 0)) {
+            // noPrefix=true: all users; noPrefix=false: only Owner/Admin/Developer.
+            const tempArgs = text.split(/ +/);
+            const firstWord = tempArgs[0].toLowerCase();
+            let cleanFirstWord = firstWord.includes('@') ? firstWord.split('@')[0] : firstWord;
+            if (commands.has(cleanFirstWord) || aliases.has(cleanFirstWord)) {
+                args = tempArgs;
+                let rawCmd = args.shift().toLowerCase();
+                commandName = rawCmd.includes('@') ? rawCmd.split('@')[0] : rawCmd;
+                hasPrefix = true;
             }
         }
 
