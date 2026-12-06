@@ -86,59 +86,59 @@ module.exports = {
 
     onChat: async ({ bot, msg, usersData }) => {
         try {
-            if (!msg || !msg.text) return;
+            if (!msg || !msg.text || !msg.from) return;
             if (msg.text.startsWith("/")) return;
 
-            const body = msg.text.toLowerCase();
+            const body = msg.text.trim();
+            const trigger = /(^|\\s)(bot|বট)(?=$|\\s|[!?.,])/i;
+            const match = trigger.exec(body);
+            if (!match) return;
+
+            const text = body.replace(trigger, " ").trim();
             const chatId = msg.chat.id;
             const messageId = msg.message_id;
             const senderID = String(msg.from.id);
 
-            if (body.startsWith("bot") || body.startsWith("বট")) {
-                const text = body.replace(/^(bot|বট)\s*/i, "").trim();
-
-                let name = "User";
-                if (usersData && typeof usersData.getName === "function") {
-                    name = await usersData.getName(senderID).catch(() => "User");
-                } else if (msg.from.first_name) {
-                    name = msg.from.first_name;
-                }
-
-                if (!text) {
-                    const randomReplies = [
-                        "𝗵𝗲 𝗯𝗼𝘁 𝗯𝗼𝘁 𝗰𝗵𝗶𝗹𝗹 𝗯𝗿𝗼!", "I love you 💝", "আমি সিয়াম বস এর সাথে বিজি আছি",
-                        "আমার বস সিয়াম কে একটা GF দাও", "জান তোমার নানি রে আমার হাতে তুলে দিবা",
-                        "সিয়াম বস'এর হবু বউ রে কেও দেখছো?", "জান হাঙ্গা করবা",
-                        "ইসস এতো ডাকো কেনো লজ্জা লাগে তো", "তাকাই আছো কেন চুমু দিবা",
-                        "বেশি Bot Bot করলে leave নিবো কিন্তু", "তোর বাড়ি কি কিশোরগঞ্জ, পোড়াবাড়িয়া গ্রাম",
-                        "মেয়ে হলে বস সিয়াম কে KISS দে", "চুমু খাওয়ার বয়স টা চকলেট খেয়ে উড়িয়ে দিলো সিয়াম বস",
-                        "আহ শোনা আমার আমাকে এতো ডাকছো কেনো আসো বুকে আসো", "জান বাল ফালাইবা",
-                        "আজকে প্রপোজ করে দেখো রাজি হইয়া যামু", "দিনশেষে পরের BOW সুন্দর",
-                        "সুন্দর মাইয়া মানেই আমার বস সিয়াম এর বউ", "হা জানু , এইদিক এ আসো কিস দেই",
-                        "আরে আমি মজা করার mood এ নাই", "আমাকে ডাকলে ,আমি কিন্তূ কিস করে দেবো",
-                        "আপনার সুন্দরী বান্ধুবীকে ফিতরা হিসেবে আমার বস সিয়াম কে দান করেন",
-                        "ও মিম ও মিম তুমি কেন চুরি করলা সাদিয়ার ফর্সা হওয়ার ক্রীম", "অনুমতি দিলে কল দিতাম",
-                        "জান তুমি শুধু আমার আমি তোমারে ৩৬৫ দিন ভালোবাসি",
-                        "বস সিয়াম এর সাথে কথা বলবো এখন , ডিস্টার্ব করিস না", "বেশি বেশি বকবক করলে তোকে ব্লক মেরে দেবো কিন্তু",
-                        "জানু তোমার জন্য আমার মনটা আই ঢাই করে", "ওই যে দেখো সিয়াম বস যাচ্ছে , এক বালতি প্রেম দিয়ে দাও"
-                    ];
-                    const rand = randomReplies[Math.floor(Math.random() * randomReplies.length)];
-                    const responseText = `「 ${name} 」\n\n${rand}`;
-
-                    const sent = await bot.sendMessage(chatId, toBold(responseText), { reply_to_message_id: messageId });
-                    if (global.activeReplies) {
-                        global.activeReplies.set(sent.message_id, { commandName: "bot", author: senderID });
-                    }
-                    return;
-                }
-
-                const { data } = await axios.get(`${baseApiUrl}?text=${encodeURIComponent(text)}&senderID=${senderID}&font=1`);
-                const sentMsg = await bot.sendMessage(chatId, toBold(data.reply), { reply_to_message_id: messageId });
-                
-                if (global.activeReplies) {
-                    global.activeReplies.set(sentMsg.message_id, { commandName: "bot", author: senderID });
-                }
+            let name = msg.from.first_name || "User";
+            if (usersData && typeof usersData.getName === "function") {
+                name = await usersData.getName(senderID).catch(() => name);
             }
-        } catch (err) {}
+
+            if (!text) {
+                const randomReplies = [
+                    "𝗵𝗲 𝗯𝗼𝘁 𝗯𝗼𝘁 𝗰𝗵𝗶𝗹𝗹 𝗯𝗿𝗼!", "I love you 💝", "আমি সিয়াম বস এর সাথে বিজি আছি",
+                    "আমার বস সিয়াম কে একটা GF দাও", "জান তোমার নানি রে আমার হাতে তুলে দিবা",
+                    "সিয়াম বস'এর হবু বউ রে কেও দেখছো?", "জান হাঙ্গা করবা",
+                    "ইসস এতো ডাকো কেনো লজ্জা লাগে তো", "তাকাই আছো কেন চুমু দিবা",
+                    "বেশি Bot Bot করলে leave নিবো কিন্তু", "তোর বাড়ি কি কিশোরগঞ্জ, পোড়াবাড়িয়া গ্রাম",
+                    "মেয়ে হলে বস সিয়াম কে KISS দে", "চুমু খাওয়ার বয়স টা চকলেট খেয়ে উড়িয়ে দিলো সিয়াম বস",
+                    "আহ শোনা আমার আমাকে এতো ডাকছো কেনো আসো বুকে আসো", "জান বাল ফালাইবা",
+                    "আজকে প্রপোজ করে দেখো রাজি হইয়া যামু", "দিনশেষে পরের BOW সুন্দর",
+                    "সুন্দর মাইয়া মানেই আমার বস সিয়াম এর বউ", "হা জানু , এইদিক এ আসো কিস দেই",
+                    "আরে আমি মজা করার mood এ নাই", "আমাকে ডাকলে ,আমি কিন্তূ কিস করে দেবো",
+                    "আপনার সুন্দরী বান্ধুবীকে ফিতরা হিসেবে আমার বস সিয়াম কে দান করেন",
+                    "ও মিম ও মিম তুমি কেন চুরি করলা সাদিয়ার ফর্সা হওয়ার ক্রীম", "অনুমতি দিলে কল দিতাম",
+                    "জান তুমি শুধু আমার আমি তোমারে ৩৬৫ দিন ভালোবাসি",
+                    "বস সিয়াম এর সাথে কথা বলবো এখন , ডিস্টার্ব করিস না", "বেশি বেশি বকবক করলে তোকে ব্লক মেরে দেবো কিন্তু",
+                    "জানু তোমার জন্য আমার মনটা আই ঢাই করে", "ওই যে দেখো সিয়াম বস যাচ্ছে , এক বালতি প্রেম দিয়ে দাও"
+                ];
+                const rand = randomReplies[Math.floor(Math.random() * randomReplies.length)];
+                const sent = await bot.sendMessage(chatId, toBold(`「 ${name} 」\\n\\n${rand}`), { reply_to_message_id: messageId });
+                if (global.activeReplies) {
+                    global.activeReplies.set(sent.message_id, { commandName: "bot", author: senderID });
+                }
+                return;
+            }
+
+            const { data } = await axios.get(`${baseApiUrl}?text=${encodeURIComponent(text)}&senderID=${senderID}&font=1`);
+            if (!data || !data.reply) return;
+            const sentMsg = await bot.sendMessage(chatId, toBold(data.reply), { reply_to_message_id: messageId });
+
+            if (global.activeReplies) {
+                global.activeReplies.set(sentMsg.message_id, { commandName: "bot", author: senderID });
+            }
+        } catch (err) {
+            console.error("BOT auto-reply error:", err.message);
+        }
     }
 };
