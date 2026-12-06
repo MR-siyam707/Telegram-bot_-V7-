@@ -1,7 +1,5 @@
 require("../utils/canvasFonts");
 const { createCanvas, loadImage } = require("canvas");
-const fs = require("fs");
-const path = require("path");
 
 module.exports = {
   config: {
@@ -17,8 +15,6 @@ module.exports = {
   },
 
   onStart: async function ({ bot, msg }) {
-    let filePath;
-
     try {
       const now = new Date();
       const parts = new Intl.DateTimeFormat("en-US", {
@@ -58,11 +54,11 @@ module.exports = {
         console.error("Time card avatar error:", avatarError);
       }
 
-      filePath = await generateUpCard({
+      const imageBuffer = await generateUpCard({
         year, month, date, dayName, monthName, timeStr, avatarBuffer
       });
 
-      await bot.sendPhoto(msg.chat.id, fs.createReadStream(filePath), {
+      await bot.sendPhoto(msg.chat.id, imageBuffer, {
         caption: `🗓️ ${dayName}, ${date} ${monthName} ${year}\n⏰ ${timeStr}\n🌐 BDT (GMT+6)`,
         reply_to_message_id: msg.message_id
       });
@@ -72,9 +68,6 @@ module.exports = {
         reply_to_message_id: msg.message_id
       });
     } finally {
-      if (filePath) {
-        try { fs.unlinkSync(filePath); } catch (_) {}
-      }
     }
   }
 };
@@ -239,11 +232,7 @@ async function generateUpCard(data) {
   ctx.fillText("SIYAM HASAN", width / 2, height - 85);
   ctx.shadowColor = "transparent";
 
-  const cacheDir = path.join(__dirname, "cache");
-  if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-  const filePath = path.join(cacheDir, `time_up_${Date.now()}.png`);
-  fs.writeFileSync(filePath, canvas.toBuffer());
-  return filePath;
+  return canvas.toBuffer("image/png");
 }
 
 function roundRect(ctx, x, y, w, h, r, fill = false, stroke = false) {
