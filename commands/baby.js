@@ -186,7 +186,7 @@ module.exports = {
                 return;
             }
 
-            const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&font=1`, { timeout: 15000 });
+            const res = await axios.get(`https://noobs-api.top/dipto/baby?text=${encodeURIComponent(arr)}&senderID=${uid}&threadID=${encodeURIComponent(chatId)}&font=1`, { timeout: 15000 });
             if (!res.data || typeof res.data.reply !== "string" || !res.data.reply.trim()) return;
             const sentMsg = await bot.sendMessage(chatId, toBold(res.data.reply), { reply_to_message_id: msg.message_id });
             if (global.activeReplies) {
