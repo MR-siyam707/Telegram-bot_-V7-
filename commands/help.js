@@ -70,7 +70,7 @@ function buildMenu(commands, page = 0) {
 
   for (const [category, items] of Object.entries(groups)) {
     caption += `\n\n${CATEGORY_EMOJIS[category] || "📁"} ${category.toUpperCase()}\n`;
-    caption += items.map(item => `  / ${item.name}`).join("\n");
+    caption += items.map(item => `  • ${item.name}`).join("\n");
   }
 
   caption += `\n\n━━━━━━━━━━━━━━━━━━━━
@@ -92,9 +92,7 @@ function buildPicker(commands, page = 0) {
   const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
 
   // Native Telegram bot_command entities are highlighted and sent immediately when tapped.
-  const commandLines = visible.map((command, index) =>
-    `${String(current * PICKER_SIZE + index + 1).padStart(2, "0")}. /${command.name}`
-  );
+  const commandLines = visible.map(command => `/${command.name}`);
 
   const caption = `╭━━━━━━━━━━━━━━━━━━━━╮
        📋 COMMAND LIST
