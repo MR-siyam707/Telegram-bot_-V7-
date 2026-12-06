@@ -2,146 +2,179 @@ const axios = require("axios");
 const fs = require("fs-extra");
 const path = require("path");
 
+const VIDEO_API_BASE = "https://eryxenx.agi.bd/api/video";
+
+async function searchVideo(query) {
+  const searchRes = await axios.get(
+    "https://www.youtube.com/results?search_query=" + encodeURIComponent(query),
+    {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      timeout: 30000
+    }
+  );
+
+  const html = searchRes.data;
+  const ids = [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map(m => m[1]))];
+  const titles = [...html.matchAll(/"title":\{"runs":\[\{"text":"([^"]+)"/g)].map(m => m[1]);
+
+  if (!ids.length) return null;
+
+  return {
+    id: ids[0],
+    title: titles[0] || "YouTube Video",
+    url: "https://www.youtube.com/watch?v=" + ids[0]
+  };
+}
+
+async function fetchVideoInfo(videoUrl) {
+  const infoRes = await axios.get(VIDEO_API_BASE, {
+    params: { url: videoUrl },
+    timeout: 60000
+  });
+
+  const data = infoRes.data;
+  if (!data || !data.success || !data.downloadUrl) {
+    throw new Error((data && data.error) || "downloadUrl paoa jayni API response e");
+  }
+  return data;
+}
+
+async function streamDownloadToFile(dlUrl, filePath) {
+  const response = await axios.get(dlUrl, {
+    responseType: "stream",
+    timeout: 300000,
+    maxContentLength: Infinity,
+    maxBodyLength: Infinity,
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
+  });
+
+  const contentType = response.headers["content-type"] || "";
+  if (!contentType.includes("video") && !contentType.includes("octet-stream")) {
+    throw new Error("Invalid video file received from download service.");
+  }
+
+  await new Promise((resolve, reject) => {
+    const writer = fs.createWriteStream(filePath);
+    let failed = false;
+    const fail = err => {
+      if (failed) return;
+      failed = true;
+      writer.destroy();
+      fs.unlink(filePath, () => {});
+      reject(err);
+    };
+    response.data.on("error", fail);
+    writer.on("error", fail);
+    writer.on("close", () => {
+      if (!failed) resolve();
+    });
+    response.data.pipe(writer);
+  });
+
+  const stats = await fs.stat(filePath);
+  if (stats.size < 1024) {
+    await fs.unlink(filePath).catch(() => {});
+    throw new Error("Downloaded video is incomplete.");
+  }
+}
+
+function extractApiErrorMessage(err) {
+  const raw = err.response && err.response.data;
+  if (raw && typeof raw === "object" && !Buffer.isBuffer(raw)) {
+    if (raw.error) return raw.error;
+    if (raw.message) return raw.message;
+  }
+  return err.message || "An unexpected error occurred.";
+}
+
 module.exports = {
   config: {
     name: "video",
-    version: "2.2.3",
+    aliases: ["videos", "ytvideo"],
+    version: "2.2.1",
     author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍",
     countDown: 5,
     role: 0,
-    shortDescription: "Search & download YouTube videos",
-    longDescription: "Search YouTube videos by name and download",
+    shortDescription: { en: "Search and download a YouTube video" },
+    longDescription: { en: "Search and download the top matching YouTube video automatically." },
     category: "media",
-    guide: "video <video name>"
-  },
-
-  async searchVideo(query) {
-    const apis = [
-      `https://betadash-search-download.vercel.app/yt?search=${encodeURIComponent(query)}`,
-      `https://yt-api-imran.vercel.app/api/search?query=${encodeURIComponent(query)}`,
-      `https://www.googleapis.com/youtube/v3/search?q=${encodeURIComponent(query)}`
-    ];
-
-    for (let url of apis) {
-      try {
-        const res = await axios.get(url);
-        let video = null;
-
-        if (res.data?.[0]) video = res.data[0];
-        else if (res.data?.results?.[0]) video = res.data.results[0];
-        else if (res.data?.items?.[0]) {
-          const item = res.data.items[0];
-          video = {
-            title: item.snippet?.title,
-            url: `https://www.youtube.com/watch?v=${item.id?.videoId}`
-          };
-        }
-
-        if (video?.url) return video;
-      } catch (e) {
-        continue;
-      }
-    }
-
-    return null;
+    guide: { en: "{pn} <video name>" }
   },
 
   onStart: async function ({ bot, msg, args }) {
     const chatId = msg.chat.id;
     const messageId = msg.message_id;
-    const creatorName = "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍";
+    const query = args.join(" ").trim();
 
-    let query = args.join(" ");
-
-    if (!query && msg.text) {
-      query = msg.text.replace(/^video\s+/i, "").trim();
-    }
-
-    if (!query || query.toLowerCase() === "video") {
-      return bot.sendMessage(
-        `❌ Please provide a song name.\n📌 Example: video Let Me Love You`,
-        { reply_to_message_id: messageId }
-      );
+    if (!query) {
+      return bot.sendMessage(chatId, "❌ Please provide a video name.\n📌 Example: video Let Me Love You", {
+        reply_to_message_id: messageId
+      });
     }
 
     let tempMsgId = null;
+    let filePath = null;
 
     try {
       const searching = await bot.sendMessage(
         chatId,
-        `🔍 Searching\n━━━━━━━━━━━━━━━\n📌 Query: ${query}\n⏳ Please wait...`,
+        "🔍 𝐒𝐄𝐀𝐑 𝐂𝐇𝐢𝐍𝐆\n━━━━━━━━━━━━━━━\n📌 𝐐𝐍𝐄𝐑𝐘: " + query + "\n⏳ 𝐏𝐋𝐄𝐀𝐒𝐄 𝐖𝐀𝐢𝐓...",
         { reply_to_message_id: messageId }
       );
       tempMsgId = searching.message_id;
 
-      const video = await module.exports.searchVideo(query);
+      const video = await searchVideo(query);
+      if (!video || !video.url) throw new Error("No videos found for your query.");
 
-      if (!video || !video.url) throw new Error("No results found from all APIs.");
-
-      try {
-        await bot.deleteMessage(chatId, tempMsgId);
-      } catch (e) {}
+      await bot.deleteMessage(chatId, tempMsgId).catch(() => {});
+      tempMsgId = null;
 
       const downloading = await bot.sendMessage(
         chatId,
-        `🎬 Video Found\n━━━━━━━━━━━━━━━\n📖 Title: ${video.title}\n⬇️ Downloading...`,
+        "🎬 𝐕𝐈𝐃𝐄𝐎 𝐅𝐎𝐔𝐍𝐃\n━━━━━━━━━━━━━━━\n📖 𝐓𝐢𝐭𝐋𝐄: " + video.title + "\n⬇️ 𝐃𝐨𝐰𝐧𝐋𝐎𝐚𝐝𝐧𝐠...",
         { reply_to_message_id: messageId }
       );
       tempMsgId = downloading.message_id;
 
-      const dlRes = await axios.get(
-        `https://yt-api-imran.vercel.app/api?url=${video.url}`
-      );
-
-      const downloadUrl = dlRes.data?.downloadUrl;
-      if (!downloadUrl) throw new Error("Download link not available.");
-
-      const buffer = (
-        await axios.get(downloadUrl, { responseType: "arraybuffer" })
-      ).data;
-
-      const cacheDir = path.join(process.cwd(), "cache");
+      const info = await fetchVideoInfo(video.url);
+      const cacheDir = path.join(__dirname, "cache");
       await fs.ensureDir(cacheDir);
+      filePath = path.join(cacheDir, "video_" + Date.now() + ".mp4");
+      await streamDownloadToFile(info.downloadUrl, filePath);
 
-      const filePath = path.join(cacheDir, `video_${Date.now()}.mp4`);
-      await fs.writeFile(filePath, buffer);
+      const title = info.title || video.title || "Unknown";
+      const duration = video.duration || "N/A";
+      const captionText =
+        "━━━━━━━━━━━━━━━━━━\n" +
+        "🎬 𝐕𝐈𝐃𝐄𝐎 𝐑𝐄𝐀𝐃𝐘 𝐕𝐈𝐃𝐄𝐎\n" +
+        "━━━━━━━━━━━━━━━━━━\n" +
+        "📖 𝐓𝐈𝐭𝐋𝐄: " + title + "\n" +
+        "⏱ 𝐃𝐔𝐑𝐀𝐓𝐈𝐎𝐍: " + duration + "\n" +
+        "🖌️ 𝐁𝐘: 𝐒𝐈𝐘𝐀𝐌 𝐇𝐀𝐒𝐀𝐍\n" +
+        "━━━━━━━━━━━━━━━━━━";
 
-      const captionText = 
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `🎬 VIDEO READY\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `📖 Title: ${video.title}\n` +
-        `⏱ Duration: ${video.time || "N/A"}\n` +
-        `🖌️ 𝐏𝐎𝐖𝐄𝐑 𝐁𝐘: ${creatorName}\n` +
-        `━━━━━━━━━━━━━━━━━━`;
+      await bot.sendVideo(chatId, fs.createReadStream(filePath), {
+        caption: captionText,
+        reply_to_message_id: messageId,
+        supports_streaming: true
+      });
 
-      await bot.sendVideo(
+      if (tempMsgId) {
+        await bot.deleteMessage(chatId, tempMsgId).catch(() => {});
+        tempMsgId = null;
+      }
+    } catch (e) {
+      if (tempMsgId) await bot.deleteMessage(chatId, tempMsgId).catch(() => {});
+      console.error("[VIDEO COMMAND ERROR]:", e.response && e.response.data || e.message || e);
+      await bot.sendMessage(
         chatId,
-        fs.createReadStream(filePath),
-        {
-          caption: captionText,
-          reply_to_message_id: messageId
-        }
-      );
-
-      try {
-        if (fs.existsSync(filePath)) await fs.unlink(filePath);
-      } catch (e) {}
-
-      try {
-        if (tempMsgId) await bot.deleteMessage(chatId, tempMsgId);
-      } catch (e) {}
-
-    } catch (err) {
-      try {
-        if (tempMsgId) await bot.deleteMessage(chatId, tempMsgId);
-      } catch (e) {}
-
-      bot.sendMessage(
-        chatId,
-        `❌ Failed\n━━━━━━━━━━━━━━━\n${err.message || "An unexpected error occurred."}`,
+        "❌ 𝐅𝐀𝐈𝐋𝐄𝐃\n━━━━━━━━━━━━━━━\n𝐃𝐎𝐖𝐍𝐋𝐎𝐀𝐃 𝐅𝐀𝐈𝐋𝐄𝐃: " + extractApiErrorMessage(e),
         { reply_to_message_id: messageId }
-      );
+      ).catch(() => {});
+    } finally {
+      if (filePath) await fs.unlink(filePath).catch(() => {});
     }
   }
 };
