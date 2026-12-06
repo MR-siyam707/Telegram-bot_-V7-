@@ -184,10 +184,13 @@ module.exports = {
       const invite = await bot.createChatInviteLink(SUPPORT_GROUP_ID, {
         name: "Bot Info Support Button"
       });
-      return bot.answerCallbackQuery(query.id, {
-        text: "Support group link ready.",
-        url: invite.invite_link
-      });
+      await bot.answerCallbackQuery(query.id, { text: "Support group invite link ready." });
+      if (!query.message || !query.message.chat) return;
+      return bot.sendMessage(query.message.chat.id,
+        "🛟 <b>SUPPORT GROUP JOIN LINK</b>\nনিচের লিংকে চাপ দিয়ে সাপোর্ট গ্রুপে যোগ দাও:\n" +
+          '<a href="' + escapeText(invite.invite_link) + '">Join Support Group</a>',
+        { parse_mode: "HTML", disable_web_page_preview: true }
+      );
     } catch (error) {
       console.error("[BOTINFO] Support invite creation failed:", error.message);
       return bot.answerCallbackQuery(query.id, {
