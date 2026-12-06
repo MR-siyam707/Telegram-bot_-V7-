@@ -266,11 +266,11 @@ function getCachedJson(filePath, fallback = {}) {
 
 function getAdminOnlySettings() {
     const settingsPath = path.join(__dirname, 'data', 'admin-only.json');
-    const configured = config.adminOnly || { enabled: false, notify: true };
-    const saved = getCachedJson(settingsPath, configured);
+    const configured = config.adminOnly || {};
+    const saved = getCachedJson(settingsPath, { enabled: false, notify: true });
     return {
-        enabled: saved.enabled === true,
-        notify: saved.notify !== false
+        enabled: typeof configured.enabled === 'boolean' ? configured.enabled : saved.enabled === true,
+        notify: typeof configured.notify === 'boolean' ? configured.notify : saved.notify !== false
     };
 }
 
