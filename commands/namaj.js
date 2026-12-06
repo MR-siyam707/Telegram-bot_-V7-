@@ -29,7 +29,7 @@ module.exports = {
 » 💡 যেমন: /namaj Dhaka
 » 📜 তালিকা দেখতে লিখুন: /namaj list
 ───────────────
-» 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`, replyOptions);
+`, replyOptions);
     }
 
     if (input.toLowerCase() === "list") {
@@ -43,7 +43,7 @@ module.exports = {
       message += `───────────────
 » 💡 ব্যবহার নিয়ম: /namaj [District Name]
 ───────────────
-» 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+`;
       return bot.sendMessage(chatId, message, replyOptions);
     }
 
@@ -57,7 +57,7 @@ module.exports = {
 » ❌ ভুল জেলার নাম দিয়েছেন
 » 📜 সঠিক জেলার তালিকা দেখতে লিখুন: /namaj list
 ───────────────
-» 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`, replyOptions);
+`, replyOptions);
     }
 
     try {
@@ -140,7 +140,7 @@ module.exports = {
 » 🕌 ${city.toUpperCase()} জেলার নামাজের সময়সূচী
 » 📅 তারিখ: ${currentDate}
 ───────────────
-» 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+`;
 
       return bot.sendPhoto(chatId, photo, {
         caption,
@@ -152,7 +152,7 @@ module.exports = {
 ───────────────
 » ❌ তথ্য আনতে সমস্যা হয়েছে।
 ───────────────
-» 🧚‍♀️𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`, replyOptions);
+`, replyOptions);
     }
   }
 };
