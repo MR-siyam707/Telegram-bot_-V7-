@@ -292,6 +292,9 @@ bot.on('message', async (msg) => {
         if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') dashboardStats.groupMessagesSeen++;
         const text = msg.text ? msg.text.trim() : (msg.caption ? msg.caption.trim() : '');
         const chatId = msg.chat.id;
+        if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
+            require('./utils/groupRegistry').remember(msg.chat);
+        }
         const userId = msg.from ? String(msg.from.id) : "0";
         const userRole = getUserRole(userId);
         // Track every observed group member message before access-mode filters.
@@ -379,7 +382,7 @@ bot.on('message', async (msg) => {
 
         if (!hasPrefix) return;
 
-        if (userRole < 2) {
+        if (msg.chat.type === 'private' && userRole < 2) {
             const commandCount = userStore.incrementCommandCount(userId);
             if (commandCount >= 10) {
                 const now = new Date();
