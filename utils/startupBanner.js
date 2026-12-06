@@ -14,8 +14,7 @@ const ANSI = {
 };
 
 function showStartupBanner({ config = {}, commandCount = 0, aliasCount = 0 } = {}) {
-    const colorEnabled = !process.env.NO_COLOR &&
-        (process.stdout.isTTY || process.env.FORCE_COLOR);
+    const colorEnabled = process.env.NO_COLOR !== '1';
     const paint = (color, value) => colorEnabled
         ? ANSI[color] + value + ANSI.reset
         : String(value);
