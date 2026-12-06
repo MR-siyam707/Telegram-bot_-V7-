@@ -1,0 +1,51 @@
+const fs = require('fs');
+const path = require('path');
+
+const dataDir = path.join(__dirname, '..', 'data');
+const registryFile = path.join(dataDir, 'known-groups.json');
+
+function readRegistry() {
+    try {
+        const data = JSON.parse(fs.readFileSync(registryFile, 'utf8'));
+        return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function writeRegistry(data) {
+    fs.mkdirSync(dataDir, { recursive: true });
+    const tempFile = registryFile + '.tmp';
+    fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tempFile, registryFile);
+}
+
+function remember(chat) {
+    if (!chat || !['group', 'supergroup'].includes(chat.type) || chat.id === undefined) return;
+    const data = readRegistry();
+    const id = String(chat.id);
+    const previous = data[id] || {};
+    const next = {
+        id,
+        title: chat.title || chat.username || previous.title || 'Unknown Group',
+        type: chat.type,
+        firstSeen: previous.firstSeen || new Date().toISOString()
+    };
+    if (JSON.stringify(previous) !== JSON.stringify(next)) {
+        data[id] = next;
+        writeRegistry(data);
+    }
+}
+
+function forget(chatId) {
+    const data = readRegistry();
+    if (!Object.prototype.hasOwnProperty.call(data, String(chatId))) return;
+    delete data[String(chatId)];
+    writeRegistry(data);
+}
+
+function list() {
+    return Object.values(readRegistry()).filter(item => item && item.id !== undefined);
+}
+
+module.exports = { remember, forget, list };
