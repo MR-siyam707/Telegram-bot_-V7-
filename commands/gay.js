@@ -2,96 +2,166 @@ const axios = require("axios");
 const { createCanvas, loadImage } = require("canvas");
 const fs = require("fs-extra");
 const path = require("path");
-const config = require("../config");
+const userStore = require("../utils/userStore");
+
+const AUTHOR = "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍";
+const CACHE_DIR = path.join(__dirname, "cache", "gay");
+
+function cachedUserByName(username) {
+  const wanted = String(username || "").replace(/^@/, "").toLowerCase();
+  if (!wanted) return null;
+  const user = userStore.getAll().find(item =>
+    String(item.username || "").replace(/^@/, "").toLowerCase() === wanted
+  );
+  return user ? {
+    id: Number(user.userID),
+    first_name: user.name || user.username,
+    username: user.username
+  } : null;
+}
+
+function cachedUserById(id) {
+  if (!/^\d{5,}$/.test(String(id || ""))) return null;
+  const user = userStore.get(String(id));
+  return {
+    id: Number(id),
+    first_name: user?.name || "Telegram User",
+    username: user?.username || undefined
+  };
+}
+
+function resolveTarget(msg, args = []) {
+  const replyUser = msg.reply_to_message?.from;
+  if (replyUser && !replyUser.is_bot) return replyUser;
+
+  const entities = [...(msg.entities || []), ...(msg.caption_entities || [])];
+  const directMention = entities.find(e => e.type === "text_mention" && e.user);
+  if (directMention?.user && !directMention.user.is_bot) return directMention.user;
+
+  const forwarded = msg.forward_origin?.sender_user || msg.forward_from;
+  if (forwarded && !forwarded.is_bot) return forwarded;
+
+  const text = [args.join(" "), msg.text || "", msg.caption || ""].join(" ");
+  const idMatch = text.match(/(?:^|\s)(\d{5,})(?=\s|$)/);
+  if (idMatch) {
+    const byId = cachedUserById(idMatch[1]);
+    if (byId) return byId;
+  }
+
+  const mention = entities.find(e => e.type === "mention");
+  let username = null;
+  if (mention) {
+    const source = msg.text || msg.caption || "";
+    username = source.slice(mention.offset, mention.offset + mention.length);
+  }
+  if (!username) username = text.match(/(^|\s)(@[A-Za-z0-9_]{5,32})(?=\s|$)/)?.[2];
+  if (username) {
+    const byName = cachedUserByName(username);
+    if (byName) return byName;
+  }
+
+  return msg.from;
+}
+
+async function getAvatar(bot, userId) {
+  const photos = await bot.getUserProfilePhotos(userId, { limit: 1 });
+  const sizes = photos?.photos?.[0];
+  if (!sizes?.length) throw new Error("এই ইউজারের Telegram প্রোফাইল ছবি পাওয়া যায়নি।");
+  const url = await bot.getFileLink(sizes[sizes.length - 1].file_id);
+  const response = await axios.get(url, {
+    responseType: "arraybuffer",
+    timeout: 15000,
+    maxContentLength: 8 * 1024 * 1024
+  });
+  return loadImage(Buffer.from(response.data));
+}
+
+async function makeRainbowAvatar(bot, user) {
+  const avatar = await getAvatar(bot, user.id);
+  const size = 512;
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext("2d");
+
+  const scale = Math.max(size / avatar.width, size / avatar.height);
+  const width = avatar.width * scale;
+  const height = avatar.height * scale;
+  ctx.drawImage(avatar, (size - width) / 2, (size - height) / 2, width, height);
+
+  // Overlay a translucent rainbow on top of the avatar, preserving its details.
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.globalAlpha = 0.38;
+  const colors = ["#ff0000", "#ff8c00", "#ffff00", "#008000", "#0000ff", "#8b00ff"];
+  const stripeWidth = size / colors.length;
+  colors.forEach((color, index) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(index * stripeWidth, 0, stripeWidth + 1, size);
+  });
+  ctx.restore();
+
+  await fs.ensureDir(CACHE_DIR);
+  const filePath = path.join(CACHE_DIR, `rainbow_${user.id}_${Date.now()}_${process.pid}.png`);
+  await fs.writeFile(filePath, canvas.toBuffer("image/png"));
+  return filePath;
+}
 
 module.exports = {
   config: {
     name: "gay",
-    version: "3.2",
-    author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍",
+    aliases: ["gay"],
+    version: "1.3",
+    author: AUTHOR,
+    countDown: 5,
     role: 0,
-    category: "fun"
+    shortDescription: "Rainbow overlay on a Telegram profile photo.",
+    longDescription: "Creates a rainbow avatar edit for yourself or a selected Telegram user.",
+    category: "fun",
+    guide: "/gay — নিজের ছবি | /gay @username | কারও মেসেজে Reply দিয়ে /gay"
   },
 
-  execute: async function (bot, msg, args) {
-    const chatId = msg.chat.id;
-    const messageId = msg.message_id;
-    const senderID = String(msg.from.id);
-
-    let targetName = "User";
-    if (msg.reply_to_message && msg.reply_to_message.from) {
-      targetName = msg.reply_to_message.from.first_name || "User";
-    } else if (msg.entities) {
-      const mentionEntity = msg.entities.find(e => e.type === "text_mention" || e.type === "mention");
-      if (mentionEntity) {
-        targetName = "Mentioned User";
-      }
-    }
+  execute: async function (bot, msg, args = []) {
+    if (!msg?.chat || !msg.from) return;
+    const target = resolveTarget(msg, args);
+    let filePath;
 
     try {
-      const waitMsg = await bot.sendMessage(chatId, 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
+      const waitMessage = await bot.sendMessage(msg.chat.id,
+        `» 👑 ${AUTHOR} 👑
 ───────────────
-» 🛠️ 𝐏𝐫𝐨𝐜𝐞𝐬𝐬𝐢𝐧𝐠 𝐲𝐨𝐮𝐫 𝐢𝐦𝐚𝐠𝐞...
-» ⏳ 𝐏𝐥𝐞𝐚𝐬𝐞 𝐰𝐚𝐢𝐭 𝐚 𝐦𝐨𝐦𝐞𝐧𝐭
+» 🏳️‍🌈 প্রোফাইল ছবিতে Rainbow Effect তৈরি হচ্ছে...
+» ⏳ একটু অপেক্ষা করুন।
 ───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`, { reply_to_message_id: messageId });
+» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`,
+        { reply_to_message_id: msg.message_id }
+      );
 
-      const backgroundURL = "https://i.ibb.co/Ld1J2cx6/598832374d5c.png";
-      const [bgImg, defaultPfp] = await Promise.all([
-        loadImage(backgroundURL),
-        loadImage("https://i.imgur.com/2dfL88M.png")
-      ]);
-
-      const canvas = createCanvas(bgImg.width, bgImg.height);
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
-
-      const drawCirclePFP = (img, x, y, size) => {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2, true);
-        ctx.closePath();
-        ctx.clip();
-        ctx.drawImage(img, x, y, size, size);
-        ctx.restore();
-      };
-
-      drawCirclePFP(defaultPfp, 400, 170, 60); 
-      drawCirclePFP(defaultPfp, 210, 180, 60);
-
-      const cacheDir = path.join(__dirname, "cache");
-      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-      const filePath = path.join(cacheDir, `gay_${senderID}_${Date.now()}.png`);
-      fs.writeFileSync(filePath, canvas.toBuffer("image/png"));
-
-      const responseMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
+      filePath = await makeRainbowAvatar(bot, target);
+      const targetName = [target.first_name, target.last_name].filter(Boolean).join(" ") ||
+        (target.username ? "@" + target.username : "Telegram User");
+      await bot.sendPhoto(msg.chat.id, fs.createReadStream(filePath), {
+        caption: `» 👑 ${AUTHOR} 👑
 ───────────────
-» 🤷 ওমাগো মাদার চোদ গে😹
-» 👤 𝐍𝐚𝐦𝐞: ${targetName}
+» 🏳️‍🌈 Rainbow Avatar Edit!
+» 👤 ${targetName}
 ───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-
-      await bot.sendPhoto(chatId, filePath, {
-        caption: responseMsg,
-        reply_to_message_id: messageId,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: "🤖 𝐀𝐃𝐃 𝐁𝐎𝐓", url: `https://t.me/${config.botUsername}?startgroup=true` },
-              { text: "👑 𝐎𝐖𝐍𝐄𝐑", url: `https://t.me/${config.ownerUsername}` }
-            ]
-          ]
-        }
+» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`,
+        reply_to_message_id: msg.message_id
       });
-
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      try { await bot.deleteMessage(chatId, waitMsg.message_id); } catch(e) {}
-
-    } catch (e) {
-      console.error(e);
-      return bot.sendMessage(chatId, "❌ 𝐄𝐫𝐫𝐨𝐫: 𝐈𝐦𝐚𝐠𝐞 𝐠𝐞𝐧𝐞𝐫𝐚𝐭𝐞 𝐤𝐨𝐫𝐚 𝐬𝐨𝐦𝐯𝐨𝐛 𝐡𝐨𝐲𝐧𝐢.", { reply_to_message_id: messageId });
+      try { await bot.deleteMessage(msg.chat.id, waitMessage.message_id); } catch (_) {}
+    } catch (error) {
+      console.error("[gay] Image generation failed:", error.message);
+      await bot.sendMessage(msg.chat.id,
+        `» 👑 ${AUTHOR} 👑
+───────────────
+» ❌ ছবি তৈরি করা যায়নি।
+» ℹ️ প্রোফাইল ছবি না থাকলে বা Telegram অনুমতি না দিলে এটি হতে পারে।
+» 🔄 আবার চেষ্টা করুন।
+───────────────
+» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`,
+        { reply_to_message_id: msg.message_id }
+      );
+    } finally {
+      if (filePath) await fs.remove(filePath).catch(() => {});
     }
   }
 };
