@@ -134,6 +134,28 @@ function getAdminOnlySettings() {
     }
 }
 
+function getWhitelistSettings() {
+    const settingsPath = path.join(__dirname, 'data', 'whitelist.json');
+    const protectedIds = [
+        String(config.ownerID),
+        ...(config.adminIDs || []).map(String)
+    ].filter(Boolean);
+    try {
+        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        const ids = Array.isArray(saved.whiteListIds) ? saved.whiteListIds.map(String) : [];
+        return {
+            enabled: saved.enable === true,
+            ids: [...new Set([...ids, ...protectedIds])]
+        };
+    } catch (error) {
+        const initial = config.whitelistMode || {};
+        return {
+            enabled: initial.enable === true,
+            ids: [...new Set([...(initial.whiteListIds || []).map(String), ...protectedIds])]
+        };
+    }
+}
+
 bot.on('message', async (msg) => {
     try {
         if (!msg || !msg.chat) return;
@@ -143,6 +165,10 @@ bot.on('message', async (msg) => {
         const userRole = getUserRole(userId);
         if (msg.from) userStore.trackUser(msg.from);
         if (userStore.get(userId)?.banned?.status === true && userRole < 2) return;
+
+        // Strict whitelist gate: no onChat, auto-reaction, auto-reply or command runs for other UIDs.
+        const whitelistSettings = getWhitelistSettings();
+        if (whitelistSettings.enabled && !whitelistSettings.ids.includes(userId)) return;
 
         // Enforce Admin Only before automatic onChat handlers as well as commands.
         const adminOnlySettings = getAdminOnlySettings();
@@ -194,15 +220,6 @@ bot.on('message', async (msg) => {
         // The bare "prefix" trigger is handled by the prefix command's onChat hook.
         // Stop here so privileged users do not execute the same command a second time.
         if (text && text.trim().toLowerCase() === 'prefix') return;
-
-        if (config.whitelistMode && config.whitelistMode.enable) {
-            if (userRole < 2) {
-                const whiteListIds = config.whitelistMode.whiteListIds || [];
-                if (!whiteListIds.includes(userId)) {
-                    return;
-                }
-            }
-        }
 
         if (!text) return;
 
@@ -325,6 +342,11 @@ bot.on('message', async (msg) => {
 
 bot.on('callback_query', async (query) => {
     try {
+        const callbackUserId = query && query.from ? String(query.from.id) : "0";
+        const callbackWhitelist = getWhitelistSettings();
+        if (callbackWhitelist.enabled && !callbackWhitelist.ids.includes(callbackUserId)) {
+            return;
+        }
         if (bot.commands.has('cmd')) {
             const cmdModule = bot.commands.get('cmd');
             if (typeof cmdModule.handleCallback === 'function') {
