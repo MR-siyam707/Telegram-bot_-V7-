@@ -1,12 +1,12 @@
 require("dotenv").config();
 
 module.exports = {
-    // ⚝─⭒ 𝙲𝚁𝙴𝙳𝙸𝚃 ⭒─⚝
+    // CREDIT
     author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍",
     version: "3.0.0",
     language: "en",
 
-    // ⚝─⭒ 𝚃𝙴𝙻𝙴𝙶𝚁𝙰𝙼 𝙱𝙾𝚃 ⭒─⚝
+    // TELEGRAM BOT
     // Set BOT_TOKEN in your hosting environment or private .env file.
     // Never paste a real token into a public GitHub file.
     botToken: process.env.BOT_TOKEN || "",
@@ -16,14 +16,14 @@ module.exports = {
     ownerUsername: "ri_siyam",
     ownerID: "8442705758",
 
-    // ⚝─⭒ 𝙿𝚁𝙴𝙵𝙸𝚇 ⭒─⚝
+    // PREFIX
     prefix: "/",
     usePrefix: true,
     // true = everyone can use recognized commands without a prefix.
     // false = only Owner/Admin/Developer can use commands without a prefix.
     noPrefix: true,
 
-    // ⚝─⭒ 𝙰𝙳𝙼𝙸𝙽 / 𝙳𝙴𝚅 / 𝙼𝙾𝙳 ⭒─⚝
+    // ADMIN / DEVELOPER / MODERATOR
     adminIDs: [
         "7683797493",
         "8442705758"
@@ -31,7 +31,7 @@ module.exports = {
     developerIDs: [],
     modIDs: [],
 
-    // ⚝─⭒ 𝙰𝙲𝙲𝙴𝚂𝚂 𝙲𝙾𝙽𝚃𝚁𝙾𝙻 ⭒─⚝
+    // ACCESS CONTROL
     chatAccess: {
         allowPrivate: true,
         allowGroups: true
@@ -50,11 +50,11 @@ module.exports = {
         ]
     },
 
-    // ⚝─⭒ 𝙻𝙸𝙼𝙸𝚃𝚂 / 𝚂𝙰𝙵𝙴𝚃𝚈 ⭒─⚝
+    // LIMITS / SAFETY
     limits: {
         privateCommandLimit: 10
     },
 
-    // ⚝─⭒ 𝙴𝙽𝙳 ⭒─⚝
+    // END
     signature: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍"
 };
