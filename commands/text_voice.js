@@ -36,7 +36,7 @@ module.exports = {
   onStart: async function () {},
 
   onChat: async function ({ bot, msg }) {
-    if (!global.SiyamVoiceStatus || !msg || !msg.chat || !msg.from) return;
+    if (!msg || !msg.chat || !msg.from) return;
     if (msg.from.is_bot) return;
 
     const body = String(msg.text || msg.caption || "").trim();
