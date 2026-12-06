@@ -145,6 +145,10 @@ bot.on('message', async (msg) => {
             }
         }
 
+        // The bare "prefix" trigger is handled by the prefix command's onChat hook.
+        // Stop here so privileged users do not execute the same command a second time.
+        if (text && text.trim().toLowerCase() === 'prefix') return;
+
         if (config.whitelistMode && config.whitelistMode.enable) {
             if (userRole < 2) {
                 const whiteListIds = config.whitelistMode.whiteListIds || [];
