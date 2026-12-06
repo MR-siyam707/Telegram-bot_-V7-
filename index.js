@@ -143,6 +143,18 @@ bot.on('message', async (msg) => {
         const userRole = getUserRole(userId);
         if (msg.from) userStore.trackUser(msg.from);
         if (userStore.get(userId)?.banned?.status === true && userRole < 2) return;
+
+        // Enforce Admin Only before automatic onChat handlers as well as commands.
+        const adminOnlySettings = getAdminOnlySettings();
+        if (adminOnlySettings.enabled && userRole < 2) {
+            if (adminOnlySettings.notify && text) {
+                return bot.sendMessage(chatId,
+                    "⛔ এই বটটি বর্তমানে Admin Only Mode-এ আছে।\\nশুধু Owner/Admin কমান্ড ব্যবহার করতে পারবেন।",
+                    { reply_to_message_id: msg.message_id }
+                );
+            }
+            return;
+        }
         const prefixDataDir = path.join(__dirname, 'data');
         const globalPrefixFile = path.join(prefixDataDir, 'global-prefix.json');
         const groupPrefixFile = path.join(prefixDataDir, 'group-prefixes.json');
@@ -224,17 +236,6 @@ bot.on('message', async (msg) => {
         }
 
         if (!hasPrefix) return;
-
-        const adminOnlySettings = getAdminOnlySettings();
-        if (adminOnlySettings.enabled && userRole < 2) {
-            if (adminOnlySettings.notify) {
-                return bot.sendMessage(chatId,
-                    "⛔ এই বটটি বর্তমানে Admin Only Mode-এ আছে।\nশুধু Owner/Admin কমান্ড ব্যবহার করতে পারবেন।",
-                    { reply_to_message_id: msg.message_id }
-                );
-            }
-            return;
-        }
 
         if (userRole < 2) {
             const commandCount = userStore.incrementCommandCount(userId);
