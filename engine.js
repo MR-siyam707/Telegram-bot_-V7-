@@ -280,12 +280,12 @@ function getWhitelistSettings() {
         String(config.ownerID),
         ...(config.adminIDs || []).map(String)
     ].filter(Boolean);
+    // config.js is the source of truth for whitelist mode and IDs.
+    // data/whitelist.json is retained for compatibility with older deployments.
     const initial = config.whitelistMode || {};
-    const saved = getCachedJson(settingsPath, initial);
-    const ids = Array.isArray(saved.whiteListIds) ? saved.whiteListIds.map(String) :
-        (initial.whiteListIds || []).map(String);
+    const ids = Array.isArray(initial.whiteListIds) ? initial.whiteListIds.map(String) : [];
     return {
-        enabled: saved.enable === true,
+        enabled: initial.enable === true,
         ids: [...new Set([...ids, ...protectedIds])]
     };
 }
@@ -392,7 +392,8 @@ bot.on('message', async (msg) => {
 
         if (msg.chat.type === 'private' && userRole < 2) {
             const commandCount = userStore.incrementCommandCount(userId);
-            if (commandCount >= 10) {
+            const privateCommandLimit = Number(config.limits && config.limits.privateCommandLimit) || 10;
+            if (commandCount >= privateCommandLimit) {
                 const now = new Date();
                 const time = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour12: false });
                 const date = now.toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' });
