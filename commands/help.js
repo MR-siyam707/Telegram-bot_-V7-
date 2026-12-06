@@ -63,39 +63,44 @@ function buildMenu(commands, page = 0) {
   const visible = commands.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
   const groups = {};
 
-  for (const command of visible) {
-    (groups[command.category] ||= []).push(command);
-  }
+  for (const command of visible) (groups[command.category] ||= []).push(command);
 
-  let text = `╭━━━━━━━━━━━━━━━━━━━━╮
-       🤖 ESB-BOT
-       COMMAND MENU
-╰━━━━━━━━━━━━━━━━━━━━╯
-📚 TOTAL COMMANDS: ${commands.length}
-━━━━━━━━━━━━━━━━━━━━\n\n`;
+  let caption = `╭━━ 🤖 ESB-BOT ━━╮
+📚 COMMAND MENU  •  ${commands.length}
+╰━━━━━━━━━━━━━━╯\n`;
   const entities = [];
 
   for (const [category, items] of Object.entries(groups)) {
-    const label = (category || "others").toUpperCase();
-    text += `╭── ${label} ──╮\n`;
+    caption += `\n┏━ ${(category || "others").toUpperCase()} ━\n`;
     for (const command of items) {
-      const line = `│  ▫ /${command.name}`;
-      text = addCommandEntity(text, entities, line, command.name);
+      caption = addCommandEntity(caption, entities, `┃ • /${command.name}`, command.name);
     }
-    text += `╰${"─".repeat(Math.min(26, Math.max(8, label.length + 8)))}╯\n\n`;
+    caption += "┗━━━━━━━━\n";
   }
 
-  text += `━━━━━━━━━━━━━━━━━━━━
-📄 PAGE ${current + 1} / ${totalPages}
-Tap a blue command to run it.
-👑 DEV: SIYAM-HASAN`;
+  caption += `\n📄 PAGE ${current + 1}/${totalPages}  •  Tap a command\n👑 DEV: SIYAM-HASAN`;
+  if (caption.length > 1024) {
+    // Keep all 50 commands while removing category framing if a page is unusually long.
+    caption = `🤖 ESB-BOT • COMMAND MENU • ${commands.length}\n`;
+    entities.length = 0;
+    for (const command of visible) {
+      caption = addCommandEntity(caption, entities, `• /${command.name}`, command.name);
+    }
+    caption += `\nPAGE ${current + 1}/${totalPages} • DEV: SIYAM-HASAN`;
+  }
+  if (caption.length > 1024) throw new Error("50-command help caption exceeds Telegram's 1024-character caption limit");
 
-  const keyboard = [
-    [{ text: "/help2  •  ALL COMMANDS", callback_data: "help:help2:0" }],
-    navigation(current, totalPages, "menu")
-  ];
-
-  return { text: text.slice(0, 4000), entities, reply_markup: { inline_keyboard: keyboard }, page: current };
+  return {
+    caption,
+    caption_entities: entities,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "/help2 • ALL COMMANDS", callback_data: "help:help2:0" }],
+        navigation(current, totalPages, "menu")
+      ]
+    },
+    page: current
+  };
 }
 
 function buildHelp2(commands, page = 0) {
@@ -103,29 +108,34 @@ function buildHelp2(commands, page = 0) {
   const current = Math.min(Math.max(0, page), totalPages - 1);
   const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
 
-  let text = `╭━━━━━━━━━━━━━━━━━━━━╮
-       📋 ALL COMMANDS
-╰━━━━━━━━━━━━━━━━━━━━╯
-\n`;
+  let caption = `╭━━ 📋 ALL COMMANDS ━━╮\n`;
   const entities = [];
+  for (const command of visible) {
+    caption = addCommandEntity(caption, entities, `┃ / ${command.name}`, command.name);
+  }
+  caption += `╰━━━━━━━━━━━━━━━━╯\n📄 PAGE ${current + 1}/${totalPages}\n👑 DEV: SIYAM-HASAN`;
 
-  visible.forEach((command, index) => {
-    const number = String(current * PICKER_SIZE + index + 1).padStart(2, "0");
-    const line = `├── ${number}. /${command.name}`;
-    text = addCommandEntity(text, entities, line, command.name);
-  });
+  if (caption.length > 1024) {
+    caption = "📋 ALL COMMANDS\n";
+    entities.length = 0;
+    for (const command of visible) {
+      caption = addCommandEntity(caption, entities, `/${command.name}`, command.name);
+    }
+    caption += `\nPAGE ${current + 1}/${totalPages}`;
+  }
+  if (caption.length > 1024) throw new Error("50-command help2 caption exceeds Telegram's 1024-character caption limit");
 
-  text += `\n╰━━━━━━━━━━━━━━━━━━━━╯
-📄 PAGE ${current + 1} / ${totalPages}
-Tap a blue command to run it.
-👑 DEV: SIYAM-HASAN`;
-
-  const keyboard = [
-    [{ text: "🏠 HOME • MAIN MENU", callback_data: "help:menu:0" }],
-    navigation(current, totalPages, "help2")
-  ];
-
-  return { text: text.slice(0, 4000), entities, reply_markup: { inline_keyboard: keyboard }, page: current };
+  return {
+    caption,
+    caption_entities: entities,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "🏠 HOME • MAIN MENU", callback_data: "help:menu:0" }],
+        navigation(current, totalPages, "help2")
+      ]
+    },
+    page: current
+  };
 }
 
 function buildCommandInfo(command) {
@@ -147,23 +157,21 @@ ${command.description}`.slice(0, 1024);
 
 async function sendHelp(bot, msg, commands) {
   const page = buildMenu(commands, 0);
-
-  // Telegram animation captions are limited to 1024 characters, so keep
-  // the full 50-command menu in its own editable text message.
   for (const gifUrl of GIF_URLS) {
     try {
-      await bot.sendAnimation(msg.chat.id, gifUrl, {
-        caption: "🤖 ESB-BOT • COMMAND MENU",
+      return await bot.sendAnimation(msg.chat.id, gifUrl, {
+        caption: page.caption,
+        caption_entities: page.caption_entities,
+        reply_markup: page.reply_markup,
         reply_to_message_id: msg.message_id
       });
-      break;
     } catch (error) {
       console.warn("[HELP GIF] Could not send:", gifUrl, error.message);
     }
   }
 
-  return bot.sendMessage(msg.chat.id, page.text, {
-    entities: page.entities,
+  return bot.sendMessage(msg.chat.id, page.caption, {
+    entities: page.caption_entities,
     reply_to_message_id: msg.message_id,
     reply_markup: page.reply_markup
   });
@@ -234,10 +242,15 @@ module.exports = {
       const editOptions = {
         chat_id: query.message.chat.id,
         message_id: query.message.message_id,
-        entities: page.entities,
         reply_markup: page.reply_markup
       };
-      await bot.editMessageText(page.text, editOptions);
+      if (query.message.animation || query.message.document || query.message.photo) {
+        editOptions.caption_entities = page.caption_entities;
+        await bot.editMessageCaption(page.caption, editOptions);
+      } else {
+        editOptions.entities = page.caption_entities;
+        await bot.editMessageText(page.caption, editOptions);
+      }
       return bot.answerCallbackQuery(query.id);
     } catch (error) {
       return bot.answerCallbackQuery(query.id, {
