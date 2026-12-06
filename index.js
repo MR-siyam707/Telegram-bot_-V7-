@@ -37,14 +37,22 @@ try {
 } catch (error) {
     sallStore = {};
 }
+let sallSaveTimer = null;
+let sallWriteChain = Promise.resolve();
 function saveSallStore() {
-    try {
-        const tempPath = sallStorePath + '.tmp';
-        fs.writeFileSync(tempPath, JSON.stringify(sallStore));
-        fs.renameSync(tempPath, sallStorePath);
-    } catch (error) {
-        console.error('[SALL Tracker Save Error]:', error.message);
-    }
+    if (sallSaveTimer) clearTimeout(sallSaveTimer);
+    sallSaveTimer = setTimeout(() => {
+        sallSaveTimer = null;
+        sallWriteChain = sallWriteChain.then(async () => {
+            await fs.promises.mkdir(path.dirname(sallStorePath), { recursive: true });
+            const tempPath = sallStorePath + '.tmp';
+            await fs.promises.writeFile(tempPath, JSON.stringify(sallStore), 'utf8');
+            await fs.promises.rename(tempPath, sallStorePath);
+        }).catch(error => {
+            console.error('[SALL Tracker Save Error]:', error.message);
+        });
+    }, 500);
+    if (typeof sallSaveTimer.unref === 'function') sallSaveTimer.unref();
 }
 function trackSallMessage(chat, messageId, fromBot) {
     if (!chat || !['group', 'supergroup'].includes(chat.type) || !messageId) return;
@@ -203,17 +211,27 @@ function getUserRole(userId) {
     return 0;
 }
 
+const jsonCache = new Map();
+function getCachedJson(filePath, fallback = {}) {
+    const now = Date.now();
+    const cached = jsonCache.get(filePath);
+    if (cached && now - cached.loadedAt < 1500) return cached.value;
+    let value = fallback;
+    try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (parsed && typeof parsed === 'object') value = parsed;
+    } catch (_) {}
+    jsonCache.set(filePath, { value, loadedAt: now });
+    return value;
+}
+
 function getAdminOnlySettings() {
     const settingsPath = path.join(__dirname, 'data', 'admin-only.json');
-    try {
-        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-        return {
-            enabled: saved.enabled === true,
-            notify: saved.notify !== false
-        };
-    } catch (error) {
-        return { enabled: false, notify: true };
-    }
+    const saved = getCachedJson(settingsPath, { enabled: false, notify: true });
+    return {
+        enabled: saved.enabled === true,
+        notify: saved.notify !== false
+    };
 }
 
 function getWhitelistSettings() {
@@ -222,20 +240,14 @@ function getWhitelistSettings() {
         String(config.ownerID),
         ...(config.adminIDs || []).map(String)
     ].filter(Boolean);
-    try {
-        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-        const ids = Array.isArray(saved.whiteListIds) ? saved.whiteListIds.map(String) : [];
-        return {
-            enabled: saved.enable === true,
-            ids: [...new Set([...ids, ...protectedIds])]
-        };
-    } catch (error) {
-        const initial = config.whitelistMode || {};
-        return {
-            enabled: initial.enable === true,
-            ids: [...new Set([...(initial.whiteListIds || []).map(String), ...protectedIds])]
-        };
-    }
+    const initial = config.whitelistMode || {};
+    const saved = getCachedJson(settingsPath, initial);
+    const ids = Array.isArray(saved.whiteListIds) ? saved.whiteListIds.map(String) :
+        (initial.whiteListIds || []).map(String);
+    return {
+        enabled: saved.enable === true,
+        ids: [...new Set([...ids, ...protectedIds])]
+    };
 }
 
 bot.on('message', async (msg) => {
@@ -268,31 +280,22 @@ bot.on('message', async (msg) => {
         const prefixDataDir = path.join(__dirname, 'data');
         const globalPrefixFile = path.join(prefixDataDir, 'global-prefix.json');
         const groupPrefixFile = path.join(prefixDataDir, 'group-prefixes.json');
-        let systemPrefix = config.prefix !== undefined ? config.prefix : '/';
-        try {
-            if (fs.existsSync(globalPrefixFile)) {
-                const saved = JSON.parse(fs.readFileSync(globalPrefixFile, 'utf8'));
-                if (saved.prefix !== undefined) systemPrefix = saved.prefix;
-            }
-        } catch (error) {
-            console.error('[Prefix Load Error]:', error.message);
-        }
+        const globalPrefixData = getCachedJson(globalPrefixFile, {});
+        const systemPrefix = globalPrefixData.prefix !== undefined
+            ? globalPrefixData.prefix
+            : (config.prefix !== undefined ? config.prefix : '/');
         let currentPrefix = systemPrefix;
         if (msg.chat.type === 'group' || msg.chat.type === 'supergroup') {
-            try {
-                if (fs.existsSync(groupPrefixFile)) {
-                    const groupPrefixes = JSON.parse(fs.readFileSync(groupPrefixFile, 'utf8'));
-                    if (groupPrefixes[String(chatId)]) currentPrefix = groupPrefixes[String(chatId)];
-                }
-            } catch (error) {
-                console.error('[Group Prefix Load Error]:', error.message);
-            }
+            const groupPrefixes = getCachedJson(groupPrefixFile, {});
+            if (groupPrefixes[String(chatId)]) currentPrefix = groupPrefixes[String(chatId)];
         }
 
-        // Run only registered onChat handlers concurrently so one slow hook
-        // does not block every other handler for this incoming group message.
+        // Automatic hooks run independently; a slow hook must not delay command execution
+        // or messages arriving in other groups. The special bare "prefix" trigger waits
+        // for its handler to preserve the existing prefix-command behavior.
+        let onChatTask = null;
         if (onChatHandlers.size) {
-            await Promise.all([...onChatHandlers].map(async (command) => {
+            onChatTask = Promise.all([...onChatHandlers].map(async (command) => {
                 try {
                     await command.onChat({ bot, msg });
                 } catch (err) {
@@ -300,10 +303,11 @@ bot.on('message', async (msg) => {
                 }
             }));
         }
-
-        // The bare "prefix" trigger is handled by the prefix command's onChat hook.
-        // Stop here so privileged users do not execute the same command a second time.
-        if (text && text.trim().toLowerCase() === 'prefix') return;
+        if (text && text.trim().toLowerCase() === 'prefix') {
+            if (onChatTask) await onChatTask;
+            return;
+        }
+        if (onChatTask) onChatTask.catch(err => console.error('[onChat Dispatch Error]:', err.message));
 
         if (!text) return;
 
@@ -463,11 +467,14 @@ bot.on('callback_query', async (query) => {
             }
         }
 
-        for (const command of commands.values()) {
-            if (typeof command.onCallbackQuery === 'function') {
+        await Promise.all([...commands.values()].map(async (command) => {
+            if (typeof command.onCallbackQuery !== 'function') return;
+            try {
                 await command.onCallbackQuery(bot, query);
+            } catch (error) {
+                console.error(`Callback Handler Error [${command.name || 'unknown'}]:`, error.message);
             }
-        }
+        }));
     } catch (err) {
         console.error("Callback Query Error:", err.message);
     }
