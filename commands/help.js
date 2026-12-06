@@ -1,4 +1,4 @@
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 50;
 const PICKER_SIZE = 50;
 
 const GIF_URLS = [
@@ -51,6 +51,12 @@ function navigation(page, totalPages, mode) {
   return row;
 }
 
+function addCommandEntity(text, entities, line, commandName) {
+  const offset = text.length + line.indexOf(`/${commandName}`);
+  entities.push({ type: "bot_command", offset, length: commandName.length + 1 });
+  return text + line + "\n";
+}
+
 function buildMenu(commands, page = 0) {
   const totalPages = Math.max(1, Math.ceil(commands.length / PAGE_SIZE));
   const current = Math.min(Math.max(0, page), totalPages - 1);
@@ -61,66 +67,65 @@ function buildMenu(commands, page = 0) {
     (groups[command.category] ||= []).push(command);
   }
 
-  let caption = `╭━━━━━━━━━━━━━━━━━━━━╮
+  let text = `╭━━━━━━━━━━━━━━━━━━━━╮
        🤖 ESB-BOT
        COMMAND MENU
 ╰━━━━━━━━━━━━━━━━━━━━╯
 📚 TOTAL COMMANDS: ${commands.length}
-━━━━━━━━━━━━━━━━━━━━`;
+━━━━━━━━━━━━━━━━━━━━\n\n`;
+  const entities = [];
 
   for (const [category, items] of Object.entries(groups)) {
-    caption += `\n\n${CATEGORY_EMOJIS[category] || "📁"} ${category.toUpperCase()}\n`;
-    caption += items.map(item => `  • ${item.name}`).join("\n");
+    const label = (category || "others").toUpperCase();
+    text += `╭── ${label} ──╮\n`;
+    for (const command of items) {
+      const line = `│  ▫ /${command.name}`;
+      text = addCommandEntity(text, entities, line, command.name);
+    }
+    text += `╰${"─".repeat(Math.min(26, Math.max(8, label.length + 8)))}╯\n\n`;
   }
 
-  caption += `\n\n━━━━━━━━━━━━━━━━━━━━
+  text += `━━━━━━━━━━━━━━━━━━━━
 📄 PAGE ${current + 1} / ${totalPages}
-Tap “COMMAND LIST” to see clickable commands.
+Tap a blue command to run it.
 👑 DEV: SIYAM-HASAN`;
 
   const keyboard = [
-    [{ text: "📋 COMMAND LIST", callback_data: "help:picker:0" }],
+    [{ text: "/help2  •  ALL COMMANDS", callback_data: "help:help2:0" }],
     navigation(current, totalPages, "menu")
   ];
 
-  return { caption: caption.slice(0, 1024), reply_markup: { inline_keyboard: keyboard }, page: current };
+  return { text: text.slice(0, 4000), entities, reply_markup: { inline_keyboard: keyboard }, page: current };
 }
 
-function buildPicker(commands, page = 0) {
+function buildHelp2(commands, page = 0) {
   const totalPages = Math.max(1, Math.ceil(commands.length / PICKER_SIZE));
   const current = Math.min(Math.max(0, page), totalPages - 1);
   const visible = commands.slice(current * PICKER_SIZE, (current + 1) * PICKER_SIZE);
 
-  const header = `╭━━━━━━━━━━━━━━━━━━━━╮
-       📋 COMMAND LIST
+  let text = `╭━━━━━━━━━━━━━━━━━━━━╮
+       📋 ALL COMMANDS
 ╰━━━━━━━━━━━━━━━━━━━━╯
-
-`;
-  const footer = `
-
-━━━━━━━━━━━━━━━━━━━━
-📄 PAGE ${current + 1} / ${totalPages}
-Tap any blue command to send it.
-👑 DEV: SIYAM-HASAN`;
-  const commandLines = [];
+\n`;
   const entities = [];
-  let caption = header;
 
-  for (const command of visible) {
-    const line = `/${command.name}`;
-    // Telegram entity offsets and lengths use UTF-16 code units.
-    entities.push({ type: "bot_command", offset: caption.length, length: line.length });
-    commandLines.push(line);
-    caption += line + "\\n";
-  }
+  visible.forEach((command, index) => {
+    const number = String(current * PICKER_SIZE + index + 1).padStart(2, "0");
+    const line = `├── ${number}. /${command.name}`;
+    text = addCommandEntity(text, entities, line, command.name);
+  });
 
-  caption = caption.slice(0, -1) + footer;
+  text += `\n╰━━━━━━━━━━━━━━━━━━━━╯
+📄 PAGE ${current + 1} / ${totalPages}
+Tap a blue command to run it.
+👑 DEV: SIYAM-HASAN`;
+
   const keyboard = [
-    [{ text: "🏠 MAIN MENU", callback_data: "help:menu:0" }],
-    navigation(current, totalPages, "picker")
+    [{ text: "🏠 HOME • MAIN MENU", callback_data: "help:menu:0" }],
+    navigation(current, totalPages, "help2")
   ];
 
-  return { caption, caption_entities: entities, entities, reply_markup: { inline_keyboard: keyboard }, page: current };
+  return { text: text.slice(0, 4000), entities, reply_markup: { inline_keyboard: keyboard }, page: current };
 }
 
 function buildCommandInfo(command) {
@@ -142,21 +147,8 @@ ${command.description}`.slice(0, 1024);
 
 async function sendHelp(bot, msg, commands) {
   const page = buildMenu(commands, 0);
-  for (const gifUrl of GIF_URLS) {
-    try {
-      return await bot.sendAnimation(msg.chat.id, gifUrl, {
-        caption: page.caption,
-        caption_entities: page.caption_entities,
-        reply_markup: page.reply_markup,
-        reply_to_message_id: msg.message_id
-      });
-    } catch (error) {
-      console.warn("[HELP GIF] Could not send:", gifUrl, error.message);
-    }
-  }
-
-  // If every remote GIF is unavailable, keep the help menu usable.
-  return bot.sendMessage(msg.chat.id, page.caption, {
+  return bot.sendMessage(msg.chat.id, page.text, {
+    entities: page.entities,
     reply_to_message_id: msg.message_id,
     reply_markup: page.reply_markup
   });
@@ -220,22 +212,17 @@ module.exports = {
 
     let page;
     if (mode === "menu") page = buildMenu(commands, pageNumber);
-    else if (mode === "picker") page = buildPicker(commands, pageNumber);
+    else if (mode === "help2") page = buildHelp2(commands, pageNumber);
     else return bot.answerCallbackQuery(query.id);
 
     try {
       const editOptions = {
         chat_id: query.message.chat.id,
         message_id: query.message.message_id,
+        entities: page.entities,
         reply_markup: page.reply_markup
       };
-      if (query.message.animation || query.message.photo || query.message.document) {
-        if (page.caption_entities) editOptions.caption_entities = page.caption_entities;
-        await bot.editMessageCaption(page.caption, editOptions);
-      } else {
-        if (page.entities) editOptions.entities = page.entities;
-        await bot.editMessageText(page.caption, editOptions);
-      }
+      await bot.editMessageText(page.text, editOptions);
       return bot.answerCallbackQuery(query.id);
     } catch (error) {
       return bot.answerCallbackQuery(query.id, {
