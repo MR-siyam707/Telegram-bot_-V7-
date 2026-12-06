@@ -2,7 +2,10 @@ const fs = require("fs-extra");
 const path = require("path");
 const axios = require("axios");
 const Canvas = require("canvas");
-const GIFEncoder = require("gifencoder");
+let GIFEncoder = null;
+try { GIFEncoder = require("gifencoder"); } catch (error) {
+  console.error("[WELCOME] gifencoder is not installed. Run npm install.");
+}
 
 const DATA_DIR = path.join(__dirname, "..", "data");
 const CACHE_DIR = path.join(__dirname, "..", "cache");
@@ -216,6 +219,7 @@ async function createWelcomeGif(data) {
   const filePath = path.join(CACHE_DIR, `welcome_${data.chatId}_${Date.now()}.gif`);
   const canvas = Canvas.createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext("2d");
+  if (!GIFEncoder) throw new Error("gifencoder dependency missing; run npm install");
   const encoder = new GIFEncoder(WIDTH, HEIGHT);
   const output = fs.createWriteStream(filePath);
   encoder.createReadStream().pipe(output);
@@ -276,10 +280,12 @@ async function sendWelcome(bot, msg, member) {
 👑 𝐏𝐎𝐖𝐄𝐑𝐄𝐃 𝐁𝐘 𝐍𝐈𝐉𝐇𝐔𝐌 𝐁𝐎𝐓`;
 
   try {
-    await bot.sendAnimation(chatId, filePath, {
-      caption,
-      reply_to_message_id: msg.message_id
-    });
+    if (filePath) {
+      await bot.sendAnimation(chatId, filePath, {
+        caption,
+        reply_to_message_id: msg.message_id
+      });
+    }
   } finally {
     try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
   }
