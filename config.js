@@ -36,9 +36,11 @@ module.exports = {
         allowPrivate: true,
         allowGroups: true
     },
+    // Set enabled/notify to true or false to force a setting from config.js.
+    // Keep null to let the /adminonly command control the saved runtime setting.
     adminOnly: {
-        enabled: false,
-        notify: true
+        enabled: null,
+        notify: null
     },
     whitelistMode: {
         enable: false,
