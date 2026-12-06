@@ -82,7 +82,7 @@ function makeMention(target) {
   if (target.id) {
     return '<a href="tg://user?id=' + target.id + '">' + escapeHtml(target.name) + '</a>';
   }
-  return '<a href="https://t.me/' + encodeURIComponent(target.username) + '">' + escapeHtml(target.name) + '</a>';
+  return escapeHtml(target.name);
 }
 
 module.exports = {
