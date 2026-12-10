@@ -119,8 +119,8 @@ ${footer()}`, { reply_to_message_id: msg.message_id });
       return bot.answerCallbackQuery(query.id, { text: "এই কুইজটি অন্য একজনের জন্য।", show_alert: true });
     }
 
-    await bot.answerCallbackQuery(query.id);
     if (selected === session.answer) {
+      await bot.answerCallbackQuery(query.id);
       sessions.delete(sessionId);
       const user = userStore.get(session.userId) || {};
       const money = Number(user.money || 0) + REWARD;
@@ -134,7 +134,8 @@ ${footer()}`, { reply_to_message_id: msg.message_id });
 ───────────────
 ${footer()}`, {
         chat_id: session.chatId,
-        message_id: session.messageId
+        message_id: session.messageId,
+        reply_markup: { inline_keyboard: [] }
       });
       return;
     }
@@ -156,10 +157,6 @@ ${footer()}`, {
         reply_markup: { inline_keyboard: [] }
       });
     }
-    await bot.editMessageReplyMarkup(keyboard(sessionId), {
-      chat_id: session.chatId,
-      message_id: session.messageId
-    });
     return bot.answerCallbackQuery(query.id, {
       text: `ভুল উত্তর! বাকি সুযোগ: ${remaining}`
     });
