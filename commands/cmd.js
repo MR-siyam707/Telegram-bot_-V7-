@@ -15,10 +15,10 @@ function repairKnownTemplateLiteralTypos(source) {
   let code = String(source || "");
 
   // Repair the exact malformed ternary interpolation found in the install log.
-  code = code.replace(/(^[ \\t]*\\?[ \\t]*)@(\\$\\{[^}\\r\\n]+\\})/gm, "$1`@$2`");
+  code = code.replace(/(^[ \t]*\?[ \t]*)@(\$\{[^}\r\n]+\})/gm, "$1`@$2`");
 
   // Repair an unquoted rgba() value only when it contains template interpolation.
-  code = code.replace(/(^[ \\t]*[\\w$.]+[ \\t]*=[ \\t]*)rgba\\(([^;\\r\\n]*\\$\\{[^}\\r\\n]+\\}[^;\\r\\n]*)\\)([ \\t]*;[ \\t]*)$/gm, "$1`rgba($2)`$3");
+  code = code.replace(/(^[ \t]*[\w$.]+[ \t]*=[ \t]*)rgba\(([^;\r\n]*\$\{[^}\r\n]+\}[^;\r\n]*)\)([ \t]*;[ \t]*)$/gm, "$1`rgba($2)`$3");
 
   return code;
 }
