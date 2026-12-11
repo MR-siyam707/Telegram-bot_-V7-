@@ -101,7 +101,7 @@ function commitInstall(bot, fileName, code) {
     registerToBot(bot, command);
     return { name, backup: backup || activeBackup };
   } catch (error) {
-    delete require.cache[require.resolve(target)];
+    if (fs.existsSync(target)) delete require.cache[require.resolve(target)];
     unregisterFromBot(bot, fileName);
 
     if (existed && backup && fs.existsSync(backup)) {
