@@ -204,6 +204,7 @@ function loadAllModules() {
                 delete require.cache[require.resolve(filePath)];
                 try {
                     const moduleExport = require(filePath);
+                    if (label !== 'events' && moduleExport && typeof moduleExport === 'object') moduleExport.__filename = file;
                     if (label === 'events') {
                         if (typeof moduleExport === 'function') moduleExport(bot);
                         dashboardStats.eventsLoaded++;
@@ -468,6 +469,11 @@ bot.on('message', async (msg) => {
 bot.on('message_reaction', async (update) => {
     try {
         if (!update || !update.chat || !update.message_id || !update.user) return;
+        const commandManager = commands.get('cmd');
+        if (commandManager && typeof commandManager.handleReaction === 'function') {
+            const handled = await commandManager.handleReaction(bot, update);
+            if (handled) return;
+        }
         const actorId = String(update.user.id);
         const isConfiguredAdmin = actorId === String(config.ownerID) ||
             (config.adminIDs || []).map(String).includes(actorId);
