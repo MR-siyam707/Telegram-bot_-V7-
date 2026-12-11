@@ -1,9 +1,117 @@
-const axios = require("axios");
+const os = require("os");
+const { execFileSync } = require("child_process");
+const { randomUUID } = require("crypto");
 const fs = require("fs-extra");
 const path = require("path");
 const config = require("../config");
 
 const COMMANDS_DIR = __dirname;
+const pendingInstalls = new Map();
+const MAX_CODE_BYTES = 512 * 1024;
+const INSTALL_TTL = 5 * 60 * 1000;
+
+function safeFileName(value) {
+  const input = String(value || "").trim();
+  const name = path.basename(input);
+  if (name !== input || !/^[a-zA-Z0-9_-]{1,70}\.js$/i.test(name)) throw new Error("সঠিক .js ফাইলের নাম দিন।");
+  return name;
+}
+
+function validateSyntax(code) {
+  if (!code || !String(code).trim()) throw new Error("JavaScript code খালি।");
+  if (Buffer.byteLength(code, "utf8") > MAX_CODE_BYTES) throw new Error("ফাইল 512 KB-এর বেশি।");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tg-cmd-check-"));
+  const temp = path.join(dir, "check.js");
+  try {
+    fs.writeFileSync(temp, code, "utf8");
+    execFileSync(process.execPath, ["--check", temp], { stdio: "pipe", timeout: 12000 });
+  } catch (error) {
+    throw new Error("JavaScript syntax check failed:\n" + String(error.stderr || error.stdout || error.message));
+  } finally {
+    fs.removeSync(dir);
+  }
+}
+
+function extractInlineCode(msg, fileName) {
+  const text = String(msg.text || msg.caption || "");
+  const index = text.indexOf(fileName);
+  if (index < 0) return "";
+  return text.slice(index + fileName.length).replace(/^\s+/, "").replace(/^```(?:js|javascript)?\s*/i, "").replace(/\s*```$/, "").trim();
+}
+
+function commitInstall(bot, fileName, code) {
+  const target = path.join(COMMANDS_DIR, fileName);
+  validateSyntax(code);
+  const backupDir = path.join(__dirname, "..", "data", "cmd-backups");
+  fs.ensureDirSync(backupDir);
+  const existed = fs.existsSync(target);
+  const backup = existed ? path.join(backupDir, Date.now() + "-" + randomUUID() + "-" + fileName) : null;
+  if (existed) fs.copyFileSync(target, backup);
+  try {
+    fs.writeFileSync(target, code, "utf8");
+    delete require.cache[require.resolve(target)];
+    const command = require(target);
+    const name = String(command.name || (command.config && command.config.name) || "").toLowerCase();
+    if (!name || !(typeof command.execute === "function" || typeof command.onStart === "function")) {
+      throw new Error("Telegram command format ভুল: name এবং execute/onStart প্রয়োজন।");
+    }
+    const current = bot.commands.get(name);
+    if (current && current.__filename !== fileName) throw new Error("এই command name অন্য ফাইলে আগে থেকেই আছে: " + name);
+    const rawAliases = command.aliases || (command.config && command.config.aliases) || [];
+    const aliasesList = Array.isArray(rawAliases) ? rawAliases : [rawAliases];
+    for (const alias of aliasesList) {
+      const key = String(alias || "").toLowerCase();
+      const existingTarget = bot.aliases.get(key);
+      const existingCommand = existingTarget && bot.commands.get(existingTarget);
+      if (key && existingCommand && existingCommand.__filename !== fileName) throw new Error("Alias আগে থেকেই ব্যবহৃত: " + key);
+    }
+    command.__filename = fileName;
+    unregisterFromBot(bot, fileName);
+    registerToBot(bot, command);
+    return { name, backup };
+  } catch (error) {
+    delete require.cache[require.resolve(target)];
+    if (existed && backup && fs.existsSync(backup)) fs.copyFileSync(backup, target);
+    else if (!existed) fs.removeSync(target);
+    throw error;
+  }
+}
+
+async function getInstallSource(bot, msg, args) {
+  if (msg.document) {
+    const fileName = safeFileName(args[1] || msg.document.file_name || "");
+    const link = await bot.getFileLink(msg.document.file_id);
+    const response = await fetch(link, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error("Telegram file download failed: HTTP " + response.status);
+    if (Number(response.headers.get("content-length") || 0) > MAX_CODE_BYTES) throw new Error("ফাইল 512 KB-এর বেশি।");
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > MAX_CODE_BYTES) throw new Error("ফাইল খালি অথবা 512 KB-এর বেশি।");
+    return { fileName, code: buffer.toString("utf8").replace(/^\uFEFF/, "") };
+  }
+  const fileName = safeFileName(args[1] || "");
+  const code = extractInlineCode(msg, fileName);
+  if (!code) throw new Error("JavaScript code পাওয়া যায়নি। .js Document attach করো অথবা filename-এর পরে code paste করো।");
+  return { fileName, code };
+}
+
+async function handleInstallReaction(bot, update) {
+  const key = String(update.chat.id) + ":" + String(update.message_id);
+  const pending = pendingInstalls.get(key);
+  if (!pending || !Array.isArray(update.new_reaction) || update.new_reaction.length === 0) return false;
+  if (String(update.user && update.user.id || "") !== pending.userId) return false;
+  pendingInstalls.delete(key);
+  if (Date.now() > pending.expiresAt) {
+    await bot.sendMessage(update.chat.id, "⌛ Replace confirmation-এর সময় শেষ। পুরোনো ফাইল অপরিবর্তিত আছে।");
+    return true;
+  }
+  try {
+    const result = commitInstall(bot, pending.fileName, pending.code);
+    await bot.sendMessage(update.chat.id, "✅ " + pending.fileName + " সফলভাবে replace ও load হয়েছে।\n🗂️ Backup: " + (result.backup ? path.basename(result.backup) : "N/A") + "\n♻️ Restart প্রয়োজন হয়নি।");
+  } catch (error) {
+    await bot.sendMessage(update.chat.id, "❌ Replace failed — আগের ফাইল অক্ষত রাখা হয়েছে।\n" + String(error.message || error).slice(0, 2500));
+  }
+  return true;
+}
 
 function isURL(str) {
   try {
@@ -93,7 +201,7 @@ module.exports = {
 » ⚙️ /cmd load <filename>
 » ⚙️ /cmd unload <filename>
 » ⚙️ /cmd loadall
-» ⚙️ /cmd install <filename.js> <code>
+» ⚙️ /cmd install <filename.js> (attach .js Document)
 ───────────────
 » 👑 𝗢𝗪𝗡𝗘𝗥: 𝆠፝𝐒𝐈𝐘𝐀𝐌-𝗛𝗔𝗦𝗔𝗡 👑`;
 
@@ -122,86 +230,41 @@ module.exports = {
     }
 
     if (action === "install") {
-      if (args.length < 2) {
-        return bot.sendMessage(chatId, "⚠️ সঠিক নিয়ম: `/cmd install <filename.js> <code>` অথবা URL প্রদান করুন।", {
-          reply_to_message_id: messageId,
-          parse_mode: "Markdown"
-        });
-      }
-
-      let fileName = args[1];
-      if (!fileName.endsWith(".js")) fileName += ".js";
-
-      const codeOrUrl = rawInput.substring(rawInput.indexOf(args[1]) + args[1].length).trim();
-
-      if (!codeOrUrl) {
-        return bot.sendMessage(chatId, "⚠️ কোনো কোড বা URL পাওয়া যায়নি!", { reply_to_message_id: messageId });
-      }
-
-      let loadingMsg;
       try {
-        loadingMsg = await bot.sendMessage(chatId, "⏳ তথ্য সংগ্রহ করা হচ্ছে...", { reply_to_message_id: messageId });
-      } catch (e) {}
-
-      try {
-        let rawCode = "";
-
-        if (isURL(codeOrUrl)) {
-          let fetchUrl = codeOrUrl;
-          if (fetchUrl.includes("github.com") && fetchUrl.includes("/blob/")) {
-            fetchUrl = fetchUrl.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/");
-          }
-          const res = await axios.get(fetchUrl, { timeout: 15000 });
-          rawCode = res.data;
-        } else {
-          rawCode = codeOrUrl;
+        const { fileName, code } = await getInstallSource(bot, msg, args);
+        validateSyntax(code);
+        const target = path.join(COMMANDS_DIR, fileName);
+        if (fs.existsSync(target)) {
+          const prompt = await bot.sendMessage(chatId,
+            "⚠️ " + fileName + " নামে ফাইল আগে থেকেই আছে।\n" +
+            "নতুন কোডের Syntax Check PASSED।\n" +
+            "পুরোনো ফাইল Backup রেখে Replace করতে এই মেসেজে যেকোনো Reaction দাও।\n" +
+            "শুধু এই অনুরোধকারী Admin-এর Reaction গ্রহণ হবে। ৫ মিনিট সময়।",
+            { reply_to_message_id: messageId }
+          );
+          pendingInstalls.set(String(chatId) + ":" + String(prompt.message_id), {
+            fileName, code, userId: String(msg.from.id), expiresAt: Date.now() + INSTALL_TTL
+          });
+          return;
         }
-
-        const filePath = path.join(COMMANDS_DIR, fileName);
-        fs.writeFileSync(filePath, rawCode, "utf8");
-
-        delete require.cache[require.resolve(filePath)];
-        const installedCmd = require(filePath);
-        installedCmd.__filename = fileName;
-
-        unregisterFromBot(bot, fileName);
-        registerToBot(bot, installedCmd);
-
-        const captionText = 
-`  𝗢𝗪𝗡𝗘𝗥 𝗦𝗜𝗬𝗔𝗠-𝗛𝗔𝗦𝗔𝗡
-───────────────
-» 📁 𝗙𝗜𝗟𝗘 𝗡𝗔𝗠𝗘: ${fileName}
-» ⚙️ 𝗖𝗢𝗠𝗠𝗔𝗡𝗗: ${installedCmd.name || (installedCmd.config && installedCmd.config.name) || "N/A"}
-» 👑 𝗔𝗨𝗧𝗛𝗢𝗥: ${installedCmd.author || (installedCmd.config && installedCmd.config.author) || "𝆠፝𝐒𝐈𝐘𝐀𝐌-𝗛𝗔𝐒𝗔𝗡 👑"}
-» 🤖 𝗕𝗢𝗧 𝗡𝗔𝗠𝗘: @${botUsername}
-───────────────
-» 🏷️ 𝗖𝗔𝗧𝗘𝗚𝗢𝗥𝗬: ${installedCmd.category || (installedCmd.config && installedCmd.config.category) || "system"}
-» 🔢 𝗩𝗘𝗥𝗦𝗜𝗢𝗡: ${installedCmd.version || (installedCmd.config && installedCmd.config.version) || "1.0.0"}
-» 🔑 𝗥𝗢𝗟𝗘: ${installedCmd.role !== undefined ? installedCmd.role : (installedCmd.config && installedCmd.config.role !== undefined ? installedCmd.config.role : 0)}
-───────────────
-» 📝 𝗦𝗧𝗔𝗧𝗨𝗦: Successfully Installed & Loaded!
-───────────────
-» 👑 𝗢𝗪𝗡𝗘𝗥: 𝆠፝𝐒𝐈𝐘𝐀𝐌-𝗛𝗔𝗦𝗔𝗡 👑`;
-
-        if (loadingMsg) await bot.deleteMessage(chatId, loadingMsg.message_id);
-
-        return bot.sendMessage(chatId, captionText, {
-          reply_to_message_id: messageId,
-          reply_markup: defaultButtons
-        });
-
+        const result = commitInstall(bot, fileName, code);
+        return bot.sendMessage(chatId,
+          "✅ Command successfully installed and loaded!\n" +
+          "📁 File: " + fileName + "\n" +
+          "⚙️ Command: " + result.name + "\n" +
+          "♻️ Restart প্রয়োজন হয়নি।",
+          { reply_to_message_id: messageId }
+        );
       } catch (err) {
-        if (loadingMsg) await bot.deleteMessage(chatId, loadingMsg.message_id).catch(() => {});
-        return bot.sendMessage(
-          chatId,
-          `❌ ফাইল ইনস্টল করতে সমস্যা হয়েছে!\nএরর: ${err.message}`,
+        return bot.sendMessage(chatId,
+          "❌ ফাইল ইনস্টল করতে সমস্যা হয়েছে!\n" + String(err.message || err).slice(0, 3000),
           { reply_to_message_id: messageId }
         );
       }
     }
   },
 
-  handleLoadAll: async (bot, chatId, messageId) => {
+  handleReaction: handleInstallReaction,\n\n  handleLoadAll: async (bot, chatId, messageId) => {
     try {
       let botUsername = config.botUsername || "SiyamSM_2026Bot";
       try {
