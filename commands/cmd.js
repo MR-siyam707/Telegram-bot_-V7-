@@ -98,7 +98,7 @@ async function handleInstallReaction(bot, update) {
   const key = String(update.chat.id) + ":" + String(update.message_id);
   const pending = pendingInstalls.get(key);
   if (!pending || !Array.isArray(update.new_reaction) || update.new_reaction.length === 0) return false;
-  if (String(update.user && update.user.id || "") !== pending.userId) return false;
+  if (String(update.user && update.user.id || "") !== pending.userId) return true;
   pendingInstalls.delete(key);
   if (Date.now() > pending.expiresAt) {
     await bot.sendMessage(update.chat.id, "⌛ Replace confirmation-এর সময় শেষ। পুরোনো ফাইল অপরিবর্তিত আছে।");
@@ -121,6 +121,7 @@ function registerToBot(bot, command) {
   if (cmdName && hasExecution) {
     const lowerName = cmdName.toLowerCase();
     bot.commands.set(lowerName, command);
+    if (typeof command.onChat === "function" && bot.onChatHandlers) bot.onChatHandlers.add(command);
 
     const aliasList = command.aliases || (command.config && command.config.aliases);
     if (aliasList) {
