@@ -152,6 +152,7 @@ const dashboardStats = {
 };
 bot.commands = commands;
 bot.aliases = aliases;
+bot.onChatHandlers = onChatHandlers;
 
 const commandsDir = path.join(__dirname, 'commands');
 const eventsDir = path.join(__dirname, 'events');
