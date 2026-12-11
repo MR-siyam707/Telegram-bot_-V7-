@@ -136,6 +136,7 @@ function unregisterFromBot(bot, fileName) {
   for (const [cmdName, cmd] of bot.commands.entries()) {
     if (cmd.__filename === fileName) {
       bot.commands.delete(cmdName);
+      if (bot.onChatHandlers) bot.onChatHandlers.delete(cmd);
       for (const [alias, targetCmd] of bot.aliases.entries()) {
         if (targetCmd === cmdName) {
           bot.aliases.delete(alias);
