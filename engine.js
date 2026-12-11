@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 require('./utils/canvasFonts');
 const config = require('./config');
+const loadCommandModule = require('./utils/loadCommandModule');
 const showStartupBanner = require('./utils/startupBanner');
 const userStore = require('./utils/userStore');
 
@@ -204,7 +205,7 @@ function loadAllModules() {
                 const filePath = path.join(dirPath, file);
                 delete require.cache[require.resolve(filePath)];
                 try {
-                    const moduleExport = require(filePath);
+                    const moduleExport = loadCommandModule(filePath);
                     if (label !== 'events' && moduleExport && typeof moduleExport === 'object') moduleExport.__filename = file;
                     if (label === 'events') {
                         if (typeof moduleExport === 'function') moduleExport(bot);
@@ -245,7 +246,7 @@ fs.mkdirSync(liveCommandActiveDir, { recursive: true });
 fs.mkdirSync(path.join(liveCommandRoot, 'pending'), { recursive: true });
 for (const file of fs.readdirSync(liveCommandActiveDir).filter(name => name.endsWith('.js'))) {
     const destination = path.join(commandsDir, file);
-    if (!fs.existsSync(destination)) fs.copyFileSync(path.join(liveCommandActiveDir, file), destination);
+    fs.copyFileSync(path.join(liveCommandActiveDir, file), destination);
 }
 loadAllModules();
 showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size, loadStats: dashboardStats });
@@ -444,7 +445,14 @@ bot.on('message', async (msg) => {
 
         const command = commands.get(actualCommandName);
         dashboardStats.commandRuns++;
-        const cmdRole = command.role !== undefined ? command.role : (command.config && command.config.role !== undefined ? command.config.role : 0);
+        const rawCmdRole = command.role !== undefined ? command.role : (command.config && command.config.role !== undefined ? command.config.role : 0);
+        const roleNames = { user: 0, member: 0, group_admin: 1, admin: 1, bot_admin: 2, box_admin: 2, owner: 2, main_owner: 2 };
+        const roleKey = String(rawCmdRole).trim().toLowerCase();
+        const cmdRole = typeof rawCmdRole === 'string'
+            ? (Object.prototype.hasOwnProperty.call(roleNames, roleKey)
+                ? roleNames[roleKey]
+                : (Number.isFinite(Number(rawCmdRole)) ? Number(rawCmdRole) : 0))
+            : rawCmdRole;
 
         if (userRole < cmdRole) {
             return bot.sendMessage(chatId, "𝐌𝐘 𝐁𝐎𝐒𝐒 𝐒𝐈𝐘𝐀𝐌 𝐎𝐍𝐋𝐘", { reply_to_message_id: msg.message_id });
@@ -454,7 +462,19 @@ bot.on('message', async (msg) => {
             if (typeof command.execute === 'function') {
                 return await command.execute(bot, msg, args);
             } else if (typeof command.onStart === 'function') {
-                return await command.onStart({ bot, msg, args });
+                const reply = text => bot.sendMessage(chatId, String(text ?? ''), {
+                    reply_to_message_id: msg.message_id
+                });
+                return await command.onStart({
+                    bot,
+                    msg,
+                    args,
+                    reply,
+                    event: msg,
+                    message: { ...msg, reply },
+                    jid: chatId,
+                    senderJid: String(msg.from && msg.from.id || '')
+                });
             }
         } catch (error) {
             dashboardStats.commandRunsFailed++;
