@@ -11,6 +11,18 @@ const pendingInstalls = new Map();
 const MAX_CODE_BYTES = 512 * 1024;
 const INSTALL_TTL = 5 * 60 * 1000;
 
+function repairKnownTemplateLiteralTypos(source) {
+  let code = String(source || "");
+
+  // Repair the exact malformed ternary interpolation found in the install log.
+  code = code.replace(/(^[ \\t]*\\?[ \\t]*)@(\\$\\{[^}\\r\\n]+\\})/gm, "$1`@$2`");
+
+  // Repair an unquoted rgba() value only when it contains template interpolation.
+  code = code.replace(/(^[ \\t]*[\\w$.]+[ \\t]*=[ \\t]*)rgba\\(([^;\\r\\n]*\\$\\{[^}\\r\\n]+\\}[^;\\r\\n]*)\\)([ \\t]*;[ \\t]*)$/gm, "$1`rgba($2)`$3");
+
+  return code;
+}
+
 function safeFileName(value) {
   const input = String(value || "").trim();
   const name = path.basename(input);
@@ -28,7 +40,7 @@ function validateSyntax(code) {
     fs.writeFileSync(temp, code, "utf8");
     execFileSync(process.execPath, ["--check", temp], { stdio: "pipe", timeout: 12000 });
   } catch (error) {
-    throw new Error("JavaScript syntax check failed:\\n" + String(error.stderr || error.stdout || error.message));
+    throw new Error("JavaScript syntax check failed:\n" + String(error.stderr || error.stdout || error.message));
   } finally {
     fs.removeSync(dir);
   }
@@ -41,6 +53,7 @@ function extractInlineCode(msg, fileName) {
 }
 
 function commitInstall(bot, fileName, code) {
+  code = repairKnownTemplateLiteralTypos(code);
   const target = path.join(COMMANDS_DIR, fileName);
   const liveRoot = path.join(__dirname, "..", "data", "live-commands");
   const activeDir = path.join(liveRoot, "active");
@@ -134,10 +147,10 @@ async function getInstallSource(bot, msg, args) {
     if (Number(response.headers.get("content-length") || 0) > MAX_CODE_BYTES) throw new Error("ফাইল 512 KB-এর বেশি।");
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length || buffer.length > MAX_CODE_BYTES) throw new Error("ফাইল খালি অথবা 512 KB-এর বেশি।");
-    return { fileName, code: buffer.toString("utf8").replace(/^\uFEFF/, "") };
+    return { fileName, code: repairKnownTemplateLiteralTypos(buffer.toString("utf8").replace(/^\uFEFF/, "")) };
   }
   const fileName = safeFileName(args[1] || "");
-  const code = extractInlineCode(msg, fileName);
+  const code = repairKnownTemplateLiteralTypos(extractInlineCode(msg, fileName));
   if (!code) throw new Error("JavaScript code পাওয়া যায়নি। .js Document attach করো অথবা filename-এর পরে code paste করো।");
   return { fileName, code };
 }
