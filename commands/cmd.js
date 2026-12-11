@@ -4,6 +4,7 @@ const { randomUUID } = require("crypto");
 const fs = require("fs-extra");
 const path = require("path");
 const config = require("../config");
+const loadCommandModule = require("../utils/loadCommandModule");
 
 const COMMANDS_DIR = __dirname;
 const pendingInstalls = new Map();
@@ -20,18 +21,18 @@ function safeFileName(value) {
 function validateSyntax(code) {
   if (!code || !String(code).trim()) throw new Error("JavaScript code খালি।");
   if (Buffer.byteLength(code, "utf8") > MAX_CODE_BYTES) throw new Error("ফাইল 512 KB-এর বেশি।");
+  const isDefaultExport = /^\\s*export\\s+default\\b/m.test(code);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tg-cmd-check-"));
-  const temp = path.join(dir, "check.js");
+  const temp = path.join(dir, isDefaultExport ? "check.mjs" : "check.cjs");
   try {
     fs.writeFileSync(temp, code, "utf8");
     execFileSync(process.execPath, ["--check", temp], { stdio: "pipe", timeout: 12000 });
   } catch (error) {
-    throw new Error("JavaScript syntax check failed:\n" + String(error.stderr || error.stdout || error.message));
+    throw new Error("JavaScript syntax check failed:\\n" + String(error.stderr || error.stdout || error.message));
   } finally {
     fs.removeSync(dir);
   }
 }
-
 function extractInlineCode(msg, fileName) {
   const text = String(msg.text || msg.caption || "");
   const index = text.indexOf(fileName);
@@ -41,42 +42,89 @@ function extractInlineCode(msg, fileName) {
 
 function commitInstall(bot, fileName, code) {
   const target = path.join(COMMANDS_DIR, fileName);
+  const liveRoot = path.join(__dirname, "..", "data", "live-commands");
+  const activeDir = path.join(liveRoot, "active");
+  const activeTarget = path.join(activeDir, fileName);
+  const backupDir = path.join(liveRoot, "backups");
+
   validateSyntax(code);
-  const backupDir = path.join(__dirname, "..", "data", "cmd-backups");
+  fs.ensureDirSync(COMMANDS_DIR);
+  fs.ensureDirSync(activeDir);
   fs.ensureDirSync(backupDir);
+
   const existed = fs.existsSync(target);
-  const backup = existed ? path.join(backupDir, Date.now() + "-" + randomUUID() + "-" + fileName) : null;
-  if (existed) fs.copyFileSync(target, backup);
+  const activeExisted = fs.existsSync(activeTarget);
+  const backup = existed
+    ? path.join(backupDir, Date.now() + "-" + randomUUID() + "-" + fileName)
+    : (activeExisted ? path.join(backupDir, Date.now() + "-" + randomUUID() + "-" + fileName) : null);
+  const activeBackup = activeExisted
+    ? path.join(backupDir, Date.now() + "-" + randomUUID() + "-active-" + fileName)
+    : null;
+  const stageTarget = path.join(COMMANDS_DIR, ".cmd-stage-" + randomUUID() + ".js");
+  const stageActive = path.join(activeDir, ".cmd-stage-" + randomUUID() + ".js");
+  const previousCommands = [...bot.commands.entries()]
+    .filter(([, command]) => command && command.__filename === fileName);
+
   try {
-    fs.writeFileSync(target, code, "utf8");
-    delete require.cache[require.resolve(target)];
-    const command = require(target);
-    const name = String(command.name || (command.config && command.config.name) || "").toLowerCase();
+    fs.writeFileSync(stageTarget, code, { encoding: "utf8", flag: "wx" });
+    fs.writeFileSync(stageActive, code, { encoding: "utf8", flag: "wx" });
+    if (existed) fs.copyFileSync(target, backup);
+    if (activeExisted) fs.copyFileSync(activeTarget, activeBackup);
+
+    fs.moveSync(stageTarget, target, { overwrite: true });
+    fs.moveSync(stageActive, activeTarget, { overwrite: true });
+
+    const command = loadCommandModule(target);
+    const name = String(command.name || (command.config && command.config.name) || "").trim().toLowerCase();
     if (!name || !(typeof command.execute === "function" || typeof command.onStart === "function")) {
-      throw new Error("Telegram command format ভুল: name এবং execute/onStart প্রয়োজন।");
+      throw new Error("Command format ভুল: name/config.name এবং execute/onStart প্রয়োজন।");
     }
+
     const current = bot.commands.get(name);
-    if (current && current.__filename !== fileName) throw new Error("এই command name অন্য ফাইলে আগে থেকেই আছে: " + name);
+    if (current && current.__filename !== fileName) {
+      throw new Error("এই command name অন্য ফাইলে আগে থেকেই আছে: " + name);
+    }
+
     const rawAliases = command.aliases || (command.config && command.config.aliases) || [];
     const aliasesList = Array.isArray(rawAliases) ? rawAliases : [rawAliases];
     for (const alias of aliasesList) {
-      const key = String(alias || "").toLowerCase();
+      const key = String(alias || "").trim().toLowerCase();
       const existingTarget = bot.aliases.get(key);
       const existingCommand = existingTarget && bot.commands.get(existingTarget);
-      if (key && existingCommand && existingCommand.__filename !== fileName) throw new Error("Alias আগে থেকেই ব্যবহৃত: " + key);
+      if (key && existingCommand && existingCommand.__filename !== fileName) {
+        throw new Error("Alias আগে থেকেই ব্যবহৃত: " + key);
+      }
     }
+
     command.__filename = fileName;
     unregisterFromBot(bot, fileName);
     registerToBot(bot, command);
-    return { name, backup };
+    return { name, backup: backup || activeBackup };
   } catch (error) {
     delete require.cache[require.resolve(target)];
-    if (existed && backup && fs.existsSync(backup)) fs.copyFileSync(backup, target);
-    else if (!existed) fs.removeSync(target);
+    unregisterFromBot(bot, fileName);
+
+    if (existed && backup && fs.existsSync(backup)) {
+      fs.copyFileSync(backup, target);
+    } else if (!existed) {
+      fs.removeSync(target);
+    }
+
+    if (activeExisted && activeBackup && fs.existsSync(activeBackup)) {
+      fs.copyFileSync(activeBackup, activeTarget);
+    } else if (!activeExisted) {
+      fs.removeSync(activeTarget);
+    }
+
+    for (const [, previousCommand] of previousCommands) {
+      registerToBot(bot, previousCommand);
+    }
     throw error;
+  } finally {
+    fs.removeSync(stageTarget);
+    fs.removeSync(stageActive);
   }
 }
-
 async function getInstallSource(bot, msg, args) {
   if (msg.document) {
     const fileName = safeFileName(args[1] || msg.document.file_name || "");
@@ -275,7 +323,7 @@ module.exports = {
         const filePath = path.join(COMMANDS_DIR, file);
         try {
           delete require.cache[require.resolve(filePath)];
-          const cmdModule = require(filePath);
+          const cmdModule = loadCommandModule(filePath);
           cmdModule.__filename = file;
 
           unregisterFromBot(bot, file);
