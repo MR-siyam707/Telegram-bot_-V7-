@@ -264,7 +264,9 @@ module.exports = {
     }
   },
 
-  handleReaction: handleInstallReaction,\n\n  handleLoadAll: async (bot, chatId, messageId) => {
+  handleReaction: handleInstallReaction,
+
+  handleLoadAll: async (bot, chatId, messageId) => {
     try {
       let botUsername = config.botUsername || "SiyamSM_2026Bot";
       try {
