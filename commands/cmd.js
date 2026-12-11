@@ -21,7 +21,7 @@ function safeFileName(value) {
 function validateSyntax(code) {
   if (!code || !String(code).trim()) throw new Error("JavaScript code খালি।");
   if (Buffer.byteLength(code, "utf8") > MAX_CODE_BYTES) throw new Error("ফাইল 512 KB-এর বেশি।");
-  const isDefaultExport = /^\\s*export\\s+default\\b/m.test(code);
+  const isDefaultExport = /^\s*export\s+default\b/m.test(code);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tg-cmd-check-"));
   const temp = path.join(dir, isDefaultExport ? "check.mjs" : "check.cjs");
   try {
