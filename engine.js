@@ -236,6 +236,15 @@ function loadAllModules() {
     loadFromDirectory(eventsDir, 'events');
 }
 
+// Restore owner-added commands from the persistent Railway volume.
+const liveCommandRoot = path.join(__dirname, 'data', 'live-commands');
+const liveCommandActiveDir = path.join(liveCommandRoot, 'active');
+fs.mkdirSync(liveCommandActiveDir, { recursive: true });
+fs.mkdirSync(path.join(liveCommandRoot, 'pending'), { recursive: true });
+for (const file of fs.readdirSync(liveCommandActiveDir).filter(name => name.endsWith('.js'))) {
+    const destination = path.join(commandsDir, file);
+    if (!fs.existsSync(destination)) fs.copyFileSync(path.join(liveCommandActiveDir, file), destination);
+}
 loadAllModules();
 showStartupBanner({ config, commandCount: commands.size, aliasCount: aliases.size, loadStats: dashboardStats });
 
