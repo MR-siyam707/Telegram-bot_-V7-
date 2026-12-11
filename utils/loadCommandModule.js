@@ -1,5 +1,5 @@
 // Loads Telegram command modules in the bot's CommonJS runtime.
-// Supports native CommonJS and simple WhatsApp-style "export default { ... }" files.
+// Supports CommonJS and WhatsApp-style ESM default-export command files.
 const fs = require("fs");
 const Module = require("module");
 const path = require("path");
@@ -15,16 +15,53 @@ function loadCommandModule(filePath) {
         return require(resolved);
     }
 
-    if (/^\s*import\s/m.test(source)) {
-        throw new Error(
-            "এই Telegram compatibility loader WhatsApp-style export default command সমর্থন করে; static import থাকলে সেটিকে CommonJS require-এ রূপান্তর করুন।"
-        );
+    let transformed = source;
+
+    // Translate common static ESM imports to CommonJS so dependencies resolve
+    // relative to the installed command file.
+    transformed = transformed.replace(
+        /^\s*import\s+(\w+)\s+from\s+(['"])([^'"]+)\2\s*;?\s*$/gm,
+        (_, name, quote, specifier) =>
+            "const " + name + " = (() => { const imported = require(" +
+            JSON.stringify(specifier) +
+            "); return imported && imported.__esModule ? imported.default : imported; })();"
+    );
+
+    transformed = transformed.replace(
+        /^\s*import\s+\*\s+as\s+(\w+)\s+from\s+(['"])([^'"]+)\2\s*;?\s*$/gm,
+        (_, name, quote, specifier) =>
+            "const " + name + " = require(" + JSON.stringify(specifier) + ");"
+    );
+
+    transformed = transformed.replace(
+        /^\s*import\s+\{([^}]+)\}\s+from\s+(['"])([^'"]+)\2\s*;?\s*$/gm,
+        (_, members, quote, specifier) => {
+            const normalized = members
+                .split(",")
+                .map(member => member.trim().replace(/\s+as\s+/, ": "))
+                .filter(Boolean)
+                .join(", ");
+            return "const { " + normalized + " } = require(" + JSON.stringify(specifier) + ");";
+        }
+    );
+
+    transformed = transformed.replace(
+        /^\s*import\s+(['"])([^'"]+)\1\s*;?\s*$/gm,
+        (_, quote, specifier) => "require(" + JSON.stringify(specifier) + ");"
+    );
+
+    if (/^\s*import\s/m.test(transformed)) {
+        throw new Error("Unsupported ESM import syntax in this command. Use a simple default, named, namespace, or side-effect import.");
     }
 
-    const transformed = source.replace(
+    transformed = transformed.replace(
         /^(\s*)export\s+default\s+/m,
         "$1module.exports = "
     );
+
+    if (/^\s*export\s+(?!default\b)/m.test(transformed)) {
+        throw new Error("Telegram command adapter supports one default export. Convert named exports to properties of the default command object.");
+    }
 
     const compiled = new Module(resolved, module);
     compiled.filename = resolved;
