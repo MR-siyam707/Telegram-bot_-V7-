@@ -113,15 +113,6 @@ async function handleInstallReaction(bot, update) {
   return true;
 }
 
-function isURL(str) {
-  try {
-    new URL(str);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 function registerToBot(bot, command) {
   if (!command) return;
   const cmdName = command.name || (command.config && command.config.name);
@@ -162,8 +153,8 @@ module.exports = {
   role: 2,
   category: "admin",
   shortDescription: "Manage & install command files dynamically",
-  longDescription: "Allows admins to load, unload, reload all, and install commands directly via URL or raw code.",
-  guide: "cmd load <filename>\ncmd unload <filename>\ncmd loadall\ncmd install <filename.js> <code>",
+  longDescription: "Load, unload and install command files from JavaScript documents or pasted source code.",
+  guide: "cmd load <filename>\ncmd unload <filename>\ncmd loadall\ncmd install <filename.js> (attach .js Document)\ncmd install <filename.js> <code>",
 
   execute: async (bot, msg, argsText) => {
     const chatId = msg.chat.id;
